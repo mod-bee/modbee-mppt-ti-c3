@@ -1,5 +1,32 @@
-.pio
-.vscode/.browse.c_cpp.db*
-.vscode/c_cpp_properties.json
-.vscode/launch.json
-.vscode/ipch
+# PlatformIO build output
+.pio/
+
+# VS Code (keep only the shared extension recommendations)
+.vscode/*
+!.vscode/extensions.json
+
+# Local-only notes, testing and tracking (never published)
+/local/
+/notes/
+/internal/
+/scratch/
+*.local.md
+*.local.*
+/TODO*.md
+/NOTES*.md
+
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+*~
+*.swp
+*.bak
+*.orig
+*.tmp
+
+# KiCad backups and lock files
+*-backups/
+*.kicad_prl
+~*.lck
+fp-info-cache

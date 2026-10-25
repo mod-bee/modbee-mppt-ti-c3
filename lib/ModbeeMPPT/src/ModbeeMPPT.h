@@ -12,7 +12,7 @@
 // Forward declaration to avoid circular dependency
 class ModbeeMpptWebServer;
 
-// Define SoftI2C pins
+// Software I2C (ESP32_SoftWire) pins for the BQ25798; hardware I2C (GPIO8/9) is left for the Grove ports
 #define SDA_PIN 3
 #define SCL_PIN 2
 

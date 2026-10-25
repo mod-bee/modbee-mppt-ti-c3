@@ -1,66 +1,30 @@
-# Adafruit BQ25798 Library [![Build Status](https://github.com/adafruit/Adafruit_bq25798/workflows/Arduino%20Library%20CI/badge.svg)](https://github.com/adafruit/Adafruit_bq25798/actions)[![Documentation](https://github.com/adafruit/ci-arduino/blob/master/assets/doxygen_badge.svg)](http://adafruit.github.io/Adafruit_bq25798/html/index.html)
+# BQ25798 Driver
 
-Arduino library for the TI BQ25798 I2C controlled buck-boost battery charger with dual-input selector
+Driver for the Texas Instruments [BQ25798](https://www.ti.com/product/BQ25798) I2C-controlled buck-boost battery charger, used by the ModBee MPPT charger firmware.
 
-## About this Driver
+## Origin
 
-The BQ25798 is a fully integrated switch-mode buck-boost charger for 1-4 cell Li-ion batteries and Li-polymer batteries. Key features include:
+This driver is derived from the [Adafruit BQ25798 Library](https://github.com/adafruit/Adafruit_bq25798), written by Limor Fried/Ladyada for Adafruit Industries and released under the BSD license (see the header of `BQ25798.cpp` / `BQ25798.h`).
 
-- 1- to 4-cell Li-ion/Li-polymer battery support
-- 5A charging current with 10mA resolution
-- 3.6V to 24V wide input operating voltage range
-- Dual-input power mux controller
-- Built-in MPPT for solar panel charging
-- USB OTG output (2.8V to 22V)
-- Integrated 16-bit ADC for monitoring
-- I2C interface for full control
-- 29-pin 4mm x 4mm QFN package
+Changes for this project:
 
-## Installation
+- Class renamed from `Adafruit_BQ25798` to `BQ25798`.
+- The Adafruit BusIO dependency is replaced with direct `TwoWire` or `ESP32_SoftWire` access, so the charger can sit on a software I2C bus (GPIO2/GPIO3 on the ModBee board).
 
-To install, use the Arduino Library Manager and search for "Adafruit BQ25798", or download the ZIP archive from the releases page.
-
-## Dependencies
-
-This library depends on the Adafruit BusIO library.
-
-## Quick Start
+## Usage
 
 ```cpp
-#include <Adafruit_BQ25798.h>
+#include <ESP32_SoftWire.h>
+#include <BQ25798.h>
 
-Adafruit_BQ25798 bq;
-
-void setup() {
-  Serial.begin(115200);
-  
-  if (!bq.begin()) {
-    Serial.println("Could not find BQ25798 chip");
-    while (1);
-  }
-  
-  Serial.println("BQ25798 found!");
-}
-
-void loop() {
-  // Your code here
-}
+SoftWire i2c;
+BQ25798 charger(&i2c);
 ```
 
-## Hardware
+In this project the driver is wrapped by `ModbeeMpptAPI` (`lib/ModbeeMPPT`), which is the interface application code should use.
 
-The BQ25798 communicates via I2C. Connect:
-- VIN to 3.3V or 5V power
-- GND to ground
-- SCL to I2C clock
-- SDA to I2C data
-
-The default I2C address is 0x6B.
+The BQ25798 default 7-bit I2C address is `0x6B`.
 
 ## License
 
-This library is licensed under the MIT license. See LICENSE for more details.
-
-## Contributing
-
-Contributions are welcome! Please read our Code of Conduct and Contributing guidelines before submitting pull requests.
+BSD license, as stated in the source file headers. The original copyright and license text must be kept in any redistribution.

@@ -1,8 +1,10 @@
-# ModbeeMpptAPI - Complete Reference
+# API Reference
 
-Real API reference for `ModbeeMpptAPI` class. All methods from actual codebase.
+Reference for `ModbeeMpptAPI` (`lib/ModbeeMPPT/src/ModbeeMpptAPI.h`), the unit-based interface to the BQ25798. It is available as `modbeeMPPT.api`.
 
-## ⚡ Quick Method Reference
+**Saved settings take precedence.** The firmware re-applies the saved settings (`modbeeMPPT.config`) at boot and every 5 minutes, and the fixed charger settings every 60 seconds. A value written directly through the API, such as charge voltage, charge current, MPPT or watchdog, is overwritten at the next re-apply. To change a setting permanently, change `modbeeMPPT.config.data`, validate, save and apply it (see [Common Examples](#common-examples)). Direct API writes are intended for reads, diagnostics and short-lived adjustments.
+
+## Quick Method Reference
 
 ### Power & Energy
 | Method | Returns | Description |
@@ -46,7 +48,7 @@ Real API reference for `ModbeeMpptAPI` class. All methods from actual codebase.
 | Method | Parameters | Returns | Description |
 |--------|-----------|---------|-------------|
 | `setChargeVoltage()` | voltage (3.0-18.8V) | bool | Set target charge voltage |
-| `setChargeCurrent()` | current (0.0-5.0A) | bool | Set maximum charge current |
+| `setChargeCurrent()` | current (A) | bool | Set charge current (board rating 3 A) |
 | `getChargeVoltage()` | - | float | Get charge voltage setpoint (V) |
 | `getChargeCurrent()` | - | float | Get charge current limit (A) |
 | `getTerminationCurrent()` | - | float | Get end-of-charge threshold (A) |
@@ -69,7 +71,7 @@ Real API reference for `ModbeeMpptAPI` class. All methods from actual codebase.
 | `getInputCurrentLimit()` | - | float | Get input current limit (A) |
 | `setMinSystemVoltage()` | voltage | bool | Set VSYS floor |
 | `getMinSystemVoltage()` | - | float | Get min system voltage (V) |
-| `setVACOVP()` | voltage | bool | Set VAC overvoltage threshold |
+| `setVACOVP()` | voltage | bool | Set VAC overvoltage threshold (7, 12, 18 or 26 V; rounds up) |
 | `getVACOVP()` | - | float | Get VAC OVP threshold (V) |
 | `getCellCount()` | - | uint8_t | Get configured cell count |
 
@@ -89,7 +91,7 @@ Real API reference for `ModbeeMpptAPI` class. All methods from actual codebase.
 | `setADCEnable()` | enable | bool | Enable/disable ADC |
 | `getADCEnable()` | - | bool | Check if ADC enabled |
 | `setADCMode()` | mode | bool | Set mode (CONTINUOUS/ONE_SHOT) |
-| `setADCAveraging()` | averaging | bool | Set averaging (1,2,4,8 samples) |
+| `setADCAveraging()` | averaging | bool | Set ADC averaging (`modbee_adc_avg_t`) |
 | `setADCResolution()` | resolution | bool | Set resolution (12-15 bit) |
 | `configureADC()` | resolution, averaging, mode | bool | Configure all ADC settings |
 | `isADCConversionDone()` | - | bool | Check if conversion complete |
@@ -114,7 +116,7 @@ Real API reference for `ModbeeMpptAPI` class. All methods from actual codebase.
 ### System Control
 | Method | Parameters | Returns | Description |
 |--------|-----------|---------|-------------|
-| `setWatchdogEnable()` | enable | bool | Enable/disable watchdog |
+| `setWatchdogEnable()` | enable | bool | Enable/disable the BQ25798 I2C watchdog (the firmware keeps it disabled) |
 | `setWatchdogTimer()` | timer | bool | Set timeout (DISABLE/40s/80s/160s) |
 | `resetWatchdog()` | - | bool | Reset watchdog timer |
 | `getWatchdogEnable()` | - | bool | Check if watchdog enabled |
@@ -123,13 +125,13 @@ Real API reference for `ModbeeMpptAPI` class. All methods from actual codebase.
 | `getPWMFrequency()` | - | `modbee_pwm_freq_t` | Get frequency setting |
 | `setForwardPFM()` | enable | bool | Enable pulse frequency modulation |
 | `getForwardPFM()` | - | bool | Check if PFM enabled |
-| `setForwardOOA()` | enable | bool | Enable one-wire forward |
-| `getForwardOOA()` | - | bool | Check if OOA enabled |
+| `setForwardOOA()` | enable | bool | Out-of-audio mode in forward (charging) mode |
+| `getForwardOOA()` | - | bool | Read out-of-audio setting |
 | `setHIZMode()` | enable | bool | Enable high-impedance mode |
 | `getHIZMode()` | - | bool | Check if HIZ enabled |
 | `setBackupMode()` | enable | bool | Enable backup mode |
 | `getBackupMode()` | - | bool | Check if backup enabled |
-| `setShippingMode()` | enable | bool | Enter shipping mode |
+| `setShippingMode()` | enable | bool | Enter ship mode (battery disconnected until QON or input) |
 | `getShipMode()` | - | bool | Check if in ship mode |
 | `getDieTemperature()` | - | float | Get BQ25798 die temp (°C) |
 | `detectBatteryConnected()` | - | bool | Detect battery connection |
@@ -140,7 +142,7 @@ Real API reference for `ModbeeMpptAPI` class. All methods from actual codebase.
 ### Status & Faults
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `getChargeStateString()` | String | Get phase name ("Bulk", "Float", etc.) |
+| `getChargeStateString()` | String | Charge state name (e.g. "Fast Charge (CC)", "Charge Termination Done") |
 | `isCharging()` | bool | Check if actively charging |
 | `hasFaults()` | bool | Check for any fault condition |
 | `getFaultString()` | String | Get fault description |
@@ -158,7 +160,7 @@ Real API reference for `ModbeeMpptAPI` class. All methods from actual codebase.
 
 ---
 
-## 📋 Data Structures
+## Data Structures
 
 ### `modbee_power_data_t`
 ```cpp
@@ -177,59 +179,52 @@ struct {
   float true_voltage;          // Measured no-load voltage
   float actual_soc;            // SOC 0-100% (full range)
   float usable_soc;            // SOC 0-100% (operating range)
+  float current;               // Battery current (A, positive = charging)
+  float temperature;           // Battery temperature (°C)
+  String state;                // "Charging", "Discharging" or "Idle"
 };
 ```
 
 ---
 
-## 💡 Common Examples
+## Common Examples
 
-### Basic Setup
+### Change and persist settings
 ```cpp
-void setup() {
-  mppt.begin();
-  mppt.api.setBatteryType(MODBEE_BATTERY_LIPO, 3);
-  mppt.api.setChargeVoltage(12.6);
-  mppt.api.setChargeCurrent(2.0);
-  mppt.api.setMPPTEnable(true);
+auto& cfg = modbeeMPPT.config.data;
+cfg.battery_type = MODBEE_BATTERY_LIFEPO4;
+cfg.battery_cell_count = 4;
+cfg.charge_voltage = 14.4f;   // 3.6 V/cell
+cfg.charge_current = 2.0f;
+
+if (modbeeMPPT.config.validateConfig()) {
+  modbeeMPPT.config.saveConfig();
+  modbeeMPPT.config.applyToMPPT(modbeeMPPT.api);
 }
 ```
 
-### Real-Time Monitoring
+### Real-time monitoring
 ```cpp
 void loop() {
-  mppt.loop();
-  
-  auto vbus = mppt.api.getVbusPower();
-  auto vbat = mppt.api.getBatteryPower();
-  Serial.printf("Solar: %.1fW | Batt: %.1fW | SOC: %.1f%%\n",
-                vbus.power, vbat.power, mppt.api.getBatteryChargePercent());
+  modbeeMPPT.loop();
+
+  auto input = modbeeMPPT.api.getVbusPower();
+  auto battery = modbeeMPPT.api.getBatteryPower();
+  Serial.printf("Input: %.1f W | Battery: %.1f W | SOC: %.1f %%\n",
+                input.power, battery.power, modbeeMPPT.api.getBatteryChargePercent());
 }
 ```
 
-### Thermal Derating
+### Battery status snapshot
 ```cpp
-float temp = mppt.api.getBatteryTemperature();
-if (temp > 50.0f) mppt.api.setChargeCurrent(0.5);
-else if (temp > 40.0f) mppt.api.setChargeCurrent(1.0);
-else mppt.api.setChargeCurrent(2.0);
-```
-
-### Battery Status Snapshot
-```cpp
-auto status = mppt.api.getComprehensiveBatteryStatus();
-Serial.printf("Charging: %.2fV | True: %.2fV | SOC: %.1f%% (usable)\n",
+auto status = modbeeMPPT.api.getComprehensiveBatteryStatus();
+Serial.printf("Charging: %.2f V | Rest: %.2f V | SOC: %.1f %% (usable)\n",
               status.charging_voltage, status.true_voltage, status.usable_soc);
 ```
 
-### Power Efficiency Check
+### Faults
 ```cpp
-auto input = mppt.api.getVbusPower();
-if (input.valid) {
-  Serial.printf("System efficiency: %.1f%%\n", mppt.api.getEfficiency());
+if (modbeeMPPT.api.hasFaults()) {
+  Serial.println(modbeeMPPT.api.getFaultString());
 }
 ```
-
----
-
-**This is the real API.** All methods from ModbeeMpptAPI.cpp. No fabrication.

@@ -14,7 +14,8 @@ ModbeeMpptWebServer::ModbeeMpptWebServer(ModbeeMPPT& mppt)
     _webSocket("/ws"),
     _clientConnected(false),
     _lastActivity(0),
-    _wifiActive(false) {
+    _wifiActive(false),
+    _statsLog(nullptr) {
 }
 
 bool ModbeeMpptWebServer::begin() {
@@ -280,7 +281,8 @@ void ModbeeMpptWebServer::saveSettings(AsyncWebSocketClient *client, const JsonV
   serializeJsonPretty(settings, settingsStr);
   Serial.println(settingsStr);
   
-  // Simple direct updates to config data
+  // Simple direct updates to config data; restored if validation fails
+  const ModbeeMpptConfigData previousConfig = _mppt.config.data;
   bool success = true;
   
   try {
@@ -405,7 +407,8 @@ void ModbeeMpptWebServer::saveSettings(AsyncWebSocketClient *client, const JsonV
     
     Serial.println("=== VALIDATING CONFIG ===");
     if (!_mppt.config.validateConfig()) {
-      Serial.println("ERROR: Config validation failed!");
+      Serial.println("ERROR: Config validation failed, previous settings kept");
+      _mppt.config.data = previousConfig;
       success = false;
     } else {
       Serial.println("Config validation passed");
@@ -442,7 +445,7 @@ void ModbeeMpptWebServer::saveSettings(AsyncWebSocketClient *client, const JsonV
   Serial.printf("=== SAVE RESULT: %s ===\n", success ? "SUCCESS" : "FAILED");
   
   response["success"] = success;
-  response["message"] = success ? "Settings saved successfully" : "Failed to save settings";
+  response["message"] = success ? "Settings saved successfully" : "Settings rejected: check charge voltage against cell count and battery type";
   
   String responseStr;
   serializeJson(response, responseStr);
@@ -473,7 +476,6 @@ void ModbeeMpptWebServer::resetDefaults(AsyncWebSocketClient *client) {
 void ModbeeMpptWebServer::broadcastData() {
   if (_webSocket.count() > 0) {
     String data = getSystemData();
-    Serial.printf("Broadcasting data to %d clients: %s\n", _webSocket.count(), data.c_str());
     _webSocket.textAll(data);
   }
 }

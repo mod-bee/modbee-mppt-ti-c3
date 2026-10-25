@@ -153,7 +153,7 @@ void ModbeeMpptConfig::setDefaults() {
   data.min_system_voltage = 10.0f;
   
   // Charging Control - Optimized for old batteries to prevent flickering
-  data.termination_current = 0.12f;  // 120mA actual (compensated for library bug)
+  data.termination_current = 0.12f;  // 120mA (ITERM step is 40mA)
   data.recharge_threshold = 0.4f;    // 400mV for better hysteresis
   data.precharge_current = 0.2f;     // 200mA
   data.precharge_voltage_threshold = MODBEE_VBAT_LOWV_71_4_PERCENT;
@@ -295,8 +295,20 @@ bool ModbeeMpptConfig::validateConfig() const {
 }
 
 bool ModbeeMpptConfig::validateBatteryConfig() const {
+  if (data.battery_type > MODBEE_BATTERY_CUSTOM) return false;
   if (data.battery_cell_count < 1 || data.battery_cell_count > 4) return false;
   if (data.charge_voltage < 3.0f || data.charge_voltage > 18.8f) return false;
+
+  // VREG must sit inside the BQ25798 window for the selected cell count (datasheet Table 7-2)
+  static const float vreg_min[] = {3.0f, 5.0f, 10.0f, 14.0f};
+  static const float vreg_max[] = {4.99f, 9.99f, 13.99f, 18.8f};
+  const uint8_t cell_idx = data.battery_cell_count - 1;
+  if (data.charge_voltage < vreg_min[cell_idx] || data.charge_voltage > vreg_max[cell_idx]) return false;
+
+  // Per-cell ceiling for lithium chemistries (Li-Po allows up to 4.35 V for high-voltage cells)
+  const float cell_voltage = data.charge_voltage / data.battery_cell_count;
+  if (data.battery_type == MODBEE_BATTERY_LIFEPO4 && cell_voltage > MODBEE_LIFEPO4_MAX_VOLTAGE + 0.005f) return false;
+  if (data.battery_type == MODBEE_BATTERY_LIPO && cell_voltage > 4.35f) return false;
   if (data.charge_current < 0.1f || data.charge_current > 5.0f) return false;
   if (data.min_system_voltage < 2.0f || data.min_system_voltage > 18.8f) return false;
   return true;

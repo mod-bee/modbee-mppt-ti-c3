@@ -1,18 +1,7 @@
 /*!
  * @file ModbeeMpptDebug.cpp
  * 
- * @brief void ModbeeMpptDebug::printPowerMeasurements() {
-  printSectionHeader("POWER MEASUREMENTS");
-  
-  // Create one API instance for this function
-  ModbeeMpptAPI api(_mppt);
-  
-  // Get power data using the API
-  modbee_power_data_t vbus = api.getVbusPower();
-  modbee_power_data_t battery = api.getBatteryPower();
-  modbee_power_data_t system = api.getSystemPower();
-  modbee_power_data_t vac1 = api.getVAC1Power();
-  modbee_power_data_t vac2 = api.getVAC2Power();tion of debug and diagnostic functions for ModbeeMPPT
+ * @brief Implementation of debug and diagnostic functions for ModbeeMPPT
  */
 
 #include <cmath>

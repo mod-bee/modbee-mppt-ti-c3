@@ -7,6 +7,14 @@
  *
  * This is a library for the BQ25798 I2C controlled buck-boost battery charger
  *
+ * @section author Author
+ *
+ * Written by Limor Fried/Ladyada for Adafruit Industries
+ * (https://github.com/adafruit/Adafruit_bq25798).
+ *
+ * Modified for the ModBee MPPT charger: Adafruit BusIO dependency replaced
+ * with direct TwoWire and ESP32_SoftWire bus support.
+ *
  * @section license License
  *
  * BSD license, all text here must be included in any redistribution.
@@ -1698,9 +1706,8 @@ bool BQ25798::setBackupACFET1on(bool enable) {
  * @return True if successful
  */
 bool BQ25798::reset() {
-  // Writing 1 to REG_RST bit (typically in a control register)
-  // For BQ25798, this is usually in Charger Control register
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, 1, 1, 0);
+  // REG_RST is bit 6 of REG09_Termination_Control (datasheet 7.5.1.7)
+  return writeRegisterBits(BQ25798_REG_TERMINATION_CONTROL, 1, 1, 6);
 }
 
 // ADC functions

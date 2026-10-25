@@ -43,7 +43,6 @@ public:
    bool _wifiActive; // Track if WiFi is active
   
   // Power management
-   // Removed power management functions
   
   // Data broadcasting
   void broadcastData();
@@ -64,7 +63,6 @@ private:
    unsigned long _lastActivity;
   
   // Button handling
-   // Removed button handling variables
   
   // WebSocket clients
   void onWebSocketEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, 
@@ -92,7 +90,6 @@ private:
   String getFaultData();
   
   // Power management helpers
-   // Removed power management helper functions
   void updateClientStatus();
 };
 

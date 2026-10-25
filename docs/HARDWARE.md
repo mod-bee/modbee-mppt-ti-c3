@@ -1,318 +1,259 @@
-# ModBee MPPT Charger - Hardware Documentation
+# Hardware
 
-Complete hardware specifications, schematics, electrical characteristics, and integration guide for the ModBee MPPT Charger.
+Hardware reference for the ModBee MPPT Charger (ESP32-C3 + TI BQ25798). Everything here is taken from the schematics in [`schematics/`](../schematics/) and the board silkscreen. Chip specifications refer to the TI BQ25798 datasheet (SLUSDV2) and the Espressif ESP32-C3 datasheet.
 
-## � Connection Diagram
+![Connections](../images/modbee-mppt-c3-ti-connections.webp)
 
-![ModBee MPPT Charger Connections](../images/modbee-mppt-c3-ti-connections.webp)
+## Contents
 
-**Connection Guide:**
-- **PV+/PV-** - Solar panel input (3.6V to 18V)
-- **BAT+/BAT-** - Battery output (charge/discharge connections)
-- **LOAD+/LOAD-** - System load output ( connect you devices to load and not to the battery )
-- **GND** - Common ground
-- **USB-C** - Power, programming, serial debug
-- **RS485 A/B/GND** - Modbus network connections
-- **I2C/Grove** - External sensor expansion
-- **Antenna** - External WiFi/BLE antenna connector
+- [Board ratings](#board-ratings)
+- [Connectors](#connectors)
+- [Connection and disconnection order](#connection-and-disconnection-order)
+- [Block diagram](#block-diagram)
+- [BQ25798 charger](#bq25798-charger)
+- [Inputs and protection](#inputs-and-protection)
+- [3.3 V rail and USB-C](#33-v-rail-and-usb-c)
+- [ESP32-C3 and pin map](#esp32-c3-and-pin-map)
+- [RS485](#rs485)
+- [Grove I2C](#grove-i2c)
+- [Battery temperature (NTC)](#battery-temperature-ntc)
+- [LEDs, buttons and jumpers](#leds-buttons-and-jumpers)
+- [Schematic revisions](#schematic-revisions)
+- [Battery voltage reference](#battery-voltage-reference)
 
-**Dual Supply Configuration:**
-The device supports redundant power sources:
-- Primary: Solar (PV input) or external power adapter
-- Secondary: Battery or alternative power source
-- Automatic failover to secondary if primary supply drops
+## Board ratings
 
-## �🔌 Hardware Components Overview
+These are the limits printed on the board. Stay inside them.
 
-#### ESP32-C3 Microcontroller
-- **Part**: ESP32-C3-FH4 (Espressif)
-- **Core**: RISC-V single-core @ 160 MHz
-- **RAM**: 400 KB SRAM
-- **Flash**: 4 MB embedded (via QSPI)
-- **I/O**: Up to 22 GPIO pins
-- **Communication Protocols**:
-  - I2C (primary for BQ25798)
-  - SPI (internal flash access)
-  - UART (debug serial, RS485 control)
-  - WiFi 6 (802.11 b/g/n)
-  - Bluetooth Low Energy (BLE 5.0)
+| Item | Rating |
+|------|--------|
+| POWER input (VIN) | 5 V to 24 V DC |
+| PV input | 12 V nominal panel; **Voc 24 V max**, 3 A, 50 W |
+| Battery | 2S to 4S lithium, 6 V to 18 V, 3 A max |
+| Load output | 3 A |
+| Grove I2C | 3.3 V logic only |
+| Mounting | 35 mm DIN rail enclosure, 118 × 42 × 45 mm (L × W × H) |
 
-#### USB-C Port
-- **Connector**: USB Type-C (reversible)
-- **Functions**:
-  - Power input (5V, up to 500mA)
-  - Serial debug interface
-  - Programming interface (JTAG/USB-UART bridge)
-- **ESD Protection**: Transient suppressors on D+ / D-
-- **Power Supply**: Provides 5V to sync buck converter and BQ25798 VCC
+Notes:
 
-#### Synchronous Buck Converter
-- **Input Range**: 3.6V to 24V (from USB, battery, or solar)
-- **Output**: 3.3V @ up to 500mA (system rail)
-- **Topology**: Low-dropout synchronous buck
-- **Components**: FET driver, inductor, sense resistors, filtering caps
-- **Efficiency**: >90% typical under light load
-- **Standby Current**: <50µA when inactive
-- **Purpose**: Provides stable 3.3V for ESP32-C3, I2C pull-ups, LED driver
+- **PV Voc limit.** The BQ25798 operates from 3.6 V to 24 V and has a 30 V absolute maximum. TI states that panel Voc must not exceed 24 V. Panel Voc rises in cold weather, so size the panel from its cold-temperature Voc. A "12 V" (36-cell) panel fits; a "24 V" panel (Voc 36 V to 45 V) will destroy the charger.
+- **Battery range.** The BQ25798 itself supports 1S to 4S. The board is rated for 2S to 4S because the 3.3 V buck runs from the SYS rail, which follows the battery voltage.
+- There is **no reverse-polarity protection** on the power terminals. Check polarity before connecting anything.
+  - **Inputs.** A reversed supply goes straight to the BQ25798 VAC1/VAC2 sense pins, which are rated to -2 V. The input FET pairs block reverse current from VBUS back out of an input; they do not protect against reversed polarity.
+  - **Battery.** A reversed battery reverse-biases the polarised bulk capacitors on BAT+ (C53, C55).
 
-#### External Antenna Chip
-- **Connector**: IPEX/U.FL
-- **Gain**: +3dBi typical
-- **Frequency**: 2.4 GHz (WiFi/BLE)
-- **Purpose**: Extends WiFi range in remote/outdoor setups
-- **Default**: Onboard ceramic antenna active if external not connected
+## Connectors
 
-#### Reset & Boot Buttons
-- **BTN_RST**: Hard reset (connected to ESP32-C3 EN pin)
-  - Short press: Restart MCU
-  - Long press (>5s): Erase WiFi EEPROM and reboot to AP mode
-- **BTN_BOOT**: Boot mode selection
-  - Hold during reset for firmware upload recovery
-- **Pull-ups**: Internal ESP32-C3 pull-ups
+All power and RS485 terminals are 2-position push-in terminals, doubled (two contacts per signal).
 
-#### RS485 Transceiver
-- **Connector**: 3-pin (A, B, GND)
-- **Baud Rate**: 9600 baud default (configurable)
-- **Protocol**: Modbus RTU master/slave capable
-- **Half-Duplex**: Single TX/RX pair (direction auto-switching)
-- **Termination**: Optional 120Ω resistor (DIP bridge):
-  - **Enable** for cable runs >10m
-  - **Disable** for short onboard connections
-- **Isolation**: Galvanic isolation recommended for multi-device networks
-- **Purpose**: Network communication with PLC, SCADA, other ModBee nodes
+| Silkscreen | Schematic | Net | Function |
+|-----------|-----------|-----|----------|
+| POWER 5-24 (VIN+, GND-) | J2 | VDC_IN → VAC1 | DC adapter / second supply input |
+| PV (PV+, GND-) | J3 | PV_IN → VAC2 | Solar panel input |
+| BATTERY (BATT+, GND-) | J5 | BAT+ | Battery |
+| LOAD 3A (L+, GND-) | J4 | VDC_SYS | Load output (BQ25798 SYS rail) |
+| RS485 (A+, B-, GND-) | J6 | RS485_A / RS485_B | RS485 bus |
+| GROVE 1, GROVE 2 | J7, J8 | SCL_0 / SDA_0 / 3.3V_I2C / GND | Hardware I2C expansion |
+| TS / 10K NTC / GND | J11 | TS_1 | Battery NTC thermistor |
+| 3.3V, IO04-IO07, GND | J10 | GPIO4-GPIO7 | Spare GPIO / debug header |
+| USB | J1 | VUSB, D+/D- | Programming, serial console, logic power |
 
-#### Dual-Color Status LED
-- **Color 1 (Green)**: GPIO controlled (MCU status)
-  - Solid: System healthy
-  - Blink: Normal operation or error
-- **Color 2 (Blue)**: BQ25798 charger active signal output
-  - Solid: Charging at high current
-  - Blink: Charging at low current (absorption/float)
-  - Off: Not charging
-- **Drive**: Open-drain MOSFET outputs (can drive 20mA total)
-- **Resistors**: Current-limiting 330Ω on each LED
+Connect loads to **LOAD**, not directly to the battery. The LOAD terminal is the BQ25798 SYS rail. It is supplied from the inputs when they are present, falls back to the battery when they are not, and the charger accounts for its current.
 
-#### Battery Temperature Sensor
-- **Type**: NTC Thermistor (Negative Temperature Coefficient)
-- **Resistance**: 10kΩ @ 25°C typical
-- **β-Value**: ~3600K
-- **Pull-up**: 10kΩ to 3.3V on main board
-- **ADC**: Connected to BQ25798 TSBAT pin
-- **Range**: -20°C to +60°C (typical monitoring range)
-- **Purpose**: Prevent overheating during fast charges; enables thermal management
-- **Thermistor Curve**: See BQ25798 datasheet section 9.3.3.5
+## Connection and disconnection order
 
-#### Texas Instruments BQ25798
-- **Function**: Integrated Buck-Boost Converter + Battery Charger + MPPT
-- **I2C Address**: 0x6B (7-bit, with R/W bit = 0xD6 write / 0xD7 read)
-- **I2C Bus Speed**: 100 kHz (standard), 400 kHz (fast mode) compatible
-- **Supply Voltage**: 3.1V to 24V (input dependent)
+The BQ25798 `CE` pin is tied to GND, so charging is enabled in hardware by design. This lets the board run unattended: it starts charging on its own after any power interruption. The charge voltage and current, however, come from the settings saved in the firmware. Until the ESP32-C3 has applied them, the charger runs on its power-on defaults. With the fitted 18 kΩ PROG resistor these defaults are 4S, 16.8 V, 1 A (see [BQ25798 charger](#bq25798-charger)).
 
-##### Input/Output Terminals
-| Term | Function | Range |
-|------|----------|-------|
-| VBUS_IN | Primary input (solar/adapter) | 3.6V - 24V |
-| BAT | Battery connection | 3V - 18.8V |
-| SYS | System/Load output | BAT + margin |
+The order below makes sure the firmware has applied the saved settings before any charging source is present.
 
-##### Key Features
-- **MPPT Algorithm**: Autonomous sampled open-circuit voltage (VOC)
-  - Periodically samples PV with load removed
-  - Adjusts operating point to ~80% of VOC
-  - Can be overridden via I2C for custom algorithms
-- **Charging Protocols**: USB PD 3.0, USB BC 1.2, HVDCP, proprietary adapters
-- **Buck-Boost Topology**: Single inductor, synchronous buck/boost FETs
-- **Power Path Management (NVDC)**: Seamless priority (adapter > battery > load)
-- **Efficiency**: Up to 96.5% at certain operating points
-- **Integrated ADC**: 16-bit, 1 MHz sampling rate
-  - Measures: Input voltage/current, battery voltage/current, temperature
-  - I2C readable output registers
+### Connecting
 
-#### Default MPPT Parameters
-(Programmed via external resistors and I2C registers in firmware):
+1. **Battery first.** Connect BATT+ and GND-. The BQ25798 and the ESP32-C3 power up from the battery (no charging is possible yet), and the firmware writes the saved battery settings to the charger.
+   - Expect a small spark: rev 0.02 has 2 × 100 µF of bulk capacitance on BAT+.
+   - Fit a fuse close to the battery.
+   - Wait for the status LED to come on before continuing.
+2. **PV and/or POWER input second.** Charging starts using the settings already applied.
+3. **Load last.** Connect the load once the board is running normally.
 
-| Parameter | Register | Firmware Default | Description |
-|-----------|----------|------------------|-------------|
-| PVOC | 0xA6 | 18V | MPPT sampling voltage (80% of solar Voc) |
-| VOC Reset | 0xA7 | 25V | Reset threshold after MPPT timeout |
-| ICM (MPPT Imax) | 0xA8 | 3A | Max current for MPPT sampling |
-| IIN_DPM | 0x3E | 4A | Input current limit (DPM) |
-| VIN_DPM | 0x3D | 6V | Input voltage limit (DPM) |
-| Icharge | 0x25 | 2A | Charge current (0-5A, 10mA resolution) |
-| Vcharge | 0x26 | 12.6V | Battery charge voltage (3V-18.8V, 5mV resolution) |
+### Disconnecting
 
-#### Protection Features
-- **Thermal**: Reduces charge current above 60°C; shuts down >80°C
-- **OVP (Overvoltage Protection)**:
-  - Input: ~24V hard limit
-  - Battery: Programmable per chemistry
-  - MOSFET: Integrated gate drivers
-- **OCP (Overcurrent Protection)**:
-  - Input reverse polarity protection
-  - Charge current limit
-  - Load output FET OCP
-- **Safety Timer**: 10-16 hour charge cycle timer
-- **Input DPM**: Voltage/current limit to prevent source collapse
-- **Battery FET**: Integrated battery disconnect FET
+1. **Load first.** This avoids breaking load current at the terminals and stops the load from draining the battery while you work.
+2. **PV and/or POWER input second.** Charging stops and the board runs from the battery.
+3. **Battery last.** The board powers down.
 
-#### Current Sense
-- **Sense Resistor**: Low-ohm on Input and Battery rails
-  - Input: ~50mΩ (for DPM + current measurement)
-  - Output: ~20mΩ (for charge current feedback)
-- **ADC Resolution**: 16-bit allows milliamp-level precision
-- **Op-Amp Gain**: Integrated amplifier for millivolt signals
+### Avoid
 
-#### Programming Resistors (User-Configurable via I2C Override)
-| Component | Default Value | Purpose |
-|-----------|---|---------|
-| PROG | 18kΩ | Charge current programming (1.25V / R) |
-| PVOC Pull-up | 200kΩ | MPPT voltage divider setpoint |
-| VOC | 200kΩ | Reset voltage divider |
-| Comparator | Various | Fine-tune MPPT behavior |
+- **Connecting PV or POWER with no battery, then adding the battery.** The BAT terminal is already live and regulating toward the charger's current target voltage. If the firmware has not applied the saved settings (no battery settings yet, failed boot, corrupt filesystem), that target is the 4S PROG default.
+- **Removing the battery while an input is connected.** The board drops to input-only operation, which is unstable on solar.
+- **Hot-plugging a 4S pack on long leads without the BAT TVS.** TI recommends a TVS for this case; it is fitted from rev 0.02 (D7).
 
-**Note**: Values in rev 0.01 are representative; firmware updates via I2C provide runtime flexibility.
+## Block diagram
 
-## 📐 Electrical Specifications
-
-### Power Ratings
-
-| Specification | Value | Notes |
-|---------------|-------|-------|
-| **Input Voltage (Absolute Max)** | 30V | Exceeding damages BQ25798 |
-| **Input Voltage (Recommended)** | 3.6V - 18V | Solar panel typical range |
-| **Battery Voltage** | 3V - 18.8V | Supports 1-4 cell packs |
-| **Charge Current (Max)** | 3A | 10mA resolution |
-| **Load Output (Continuous)** | 3A typical | Limited by internal FET Rds(on) |
-| **Load Output (Peak)** | 3A | Brief pulses acceptable |
-| **System 3.3V Rail (Max)** | 500mA | Buck converter limit |
-
-### Efficiency Curves
-
-**Note**: Consult BQ25798 datasheet for detailed efficiency graphs
-
-- **MPPT Tracking**: ~85-90% typical (peak ~95%)
-- **Buck Mode** (12V → 5V): ~90%+
-- **Boost Mode** (5V → 12V): ~92%+
-- **Battery Charge**: ~96.5% at nominal inputs
-
-### Thermal Management
-
-| Parameter | Value |
-|-----------|-------|
-| **Operating Temperature Range** | -10°C to +60°C (recommended); -20°C to +85°C (absolute) |
-| **Charge Regulation** | Reduced above 60°C; disabled >80°C |
-| **PCB Temperature Rise** | <30°C above ambient at full load (depends on airflow) |
-| **Thermal Shutdown** | ~135°C junction temperature |
-| **Battery Thermistor Monitoring** | Optional; <50°C recommended for Li-Ion |
-
-**Cooling Recommendation**: Natural convection acceptable for most applications. Forced air for continuous >2A charging in high ambient temps.
-
-## 🔋 Battery Chemistry Defaults & Adjustments
-
-### Preset Configurations
-
-#### 3S Li-Ion (Default)
 ```
-Nominal: 10.8V - 12.6V
-Charge Voltage (Vcharge): 12.6V (4.2V/cell)
-Charge Current (Icharge): 2A (100% depth, adjust based on battery Ah)
-Max Safe Temp: 50°C
-PVOC (MPPT): 18V (assumes typical Vmpp for ~24V Voc solar)
+ POWER (VAC1) ──► Q1/Q3 ─┐
+                         ├─► VBUS ──► BQ25798 buck-boost ──► SYS ──┬──► LOAD terminal
+ PV    (VAC2) ──► Q2/Q4 ─┘            (MPPT, I2C)                  │
+                                          │                        └──► D1 ─┐
+                                          ▼                                 ├──► 3.3 V buck ──► ESP32-C3,
+                                   BAT ──► Q5 (ship FET) ──► BATTERY  USB ─► D2 ─┘   RS485, LED, Grove (JP3)
 ```
 
-#### 2S Li-Ion (8.4V)
-```
-Charge Voltage: 8.4V
-Icharge: 1-2A
-PVOC: 12V
-```
+## BQ25798 charger
 
-#### 4S Li-Ion (16.8V)
-```
-Charge Voltage: 16.8V
-Icharge: 2-3A
-PVOC: 22V
-```
+| Item | Value |
+|------|-------|
+| I2C | 7-bit address 0x6B, on the ESP32-C3 **software** I2C bus (GPIO2 = SCL, GPIO3 = SDA, 4.7 kΩ pull-ups) |
+| Inductor | 1.0 µH (L4) |
+| PROG resistor | 18 kΩ (R21) |
+| CE_N | Tied to GND: charging enabled in hardware |
+| ILIM_HIZ | Tied to REGN through 0 Ω (R20): no hardware input current clamp |
+| QON_N | QON button (SW4) to GND |
+| INT_N | GPIO1, 10 kΩ pull-up to 3.3 V |
+| STAT | Green CHG LED (D6) |
+| D+/D- | Not connected (no USB adapter detection) |
+| Ship FET | External N-FET Q5 on SDRV |
 
-#### 3S LiFePO4 (10.8V optimal, 11.55V float)
-```
-Charge Voltage: 11.55V (3.85V/cell, safer for longevity)
-Icharge: 2A
-PVOC: 16V
-Temperature: <45°C for best lifetime
-```
+**PROG resistor and power-on defaults.** The PROG pin sets the cell count and switching frequency at power-on (datasheet Table 7-1). The fitted 18 kΩ selects 4S at 1.5 MHz (TI's nominal value for this setting is 17.4 kΩ). The resulting power-on defaults are:
 
-**To adjust**: Edit I2C register 0x26 (Vcharge) and 0x25 (Icharge) via firmware or web interface.
+- VREG 16.8 V
+- ICHG 1 A
+- VSYSMIN 12 V
 
-### Typical Operating Currents
+These are the hardware fallback. The firmware overrides them with the saved settings at boot and re-applies them periodically.
 
-| Component | Idle (mA) | Active (mA) | Notes |
-|-----------|-----------|-------------|-------|
-| **ESP32-C3** | 5 | 80-120 | WiFi active higher |
-| **BQ25798** | 0.01 | 150-500 | Charger operation & MPPT |
-| **Synchronous Buck** | 0.05 | 30-50 | Efficiency >90% |
-| **RS485 Transceiver** | 0.5 | 5-10 | Half-duplex |
-| **LED Drivers** | 0 | 20-40 | Both colors at full brightness |
-| **System Total** | ~5-10 mA | 200-500+ mA | Depends on WiFi, LED state |
+**Charger features used:**
 
-### Power Path
-```
-Solar/Adapter (24V max)
-  ↓
-[BQ25798 Input Mux]
-  ├→ Charge Battery
-  └→ Supply System Load (SYS rail)
+- **Buck-boost charging.** 1S to 4S, VREG 3.0 V to 18.8 V in 10 mV steps, ICHG 50 mA to 5 A in 10 mA steps. The board is rated 3 A.
+- **MPPT.** The BQ25798 periodically stops switching to sample the panel's open-circuit voltage (VOC). It then sets the input voltage regulation point (VINDPM) to a selectable fraction of VOC: 56.25 % to 100 %, firmware default 87.5 %.
+- **NVDC power path.** SYS follows the battery voltage, with a floor at VSYSMIN.
+- **Integrated ADC.** Measures input, battery and system voltage and current, plus the TS and die temperature.
+- **Protection** (from the datasheet):
+  - VBUS OVP at 26 V typ
+  - VAC OVP selectable at 7, 12, 18 or 26 V
+  - Battery OVP at 104 % of VREG
+  - Thermal regulation (default 120 °C) and shutdown (default 150 °C)
+  - Charge safety timer (5, 8, 12 or 24 h)
+  - JEITA battery temperature control via TS
 
-System 3.3V (from sync buck)
-  ├→ ESP32-C3 (primary consumer)
-  ├→ I2C pull-ups
-  ├→ RS485 supply
-  └→ LED control circuits
-```
+## Inputs and protection
 
-## 🌡️ Derating & Thermal Model
+Each input has a back-to-back N-FET pair driven by the BQ25798 ACDRV outputs (VAC1: Q1/Q3, VAC2: Q2/Q4). Each pair has a 12 V gate-source Zener (D4/D5) and a 270 Ω gate resistor.
 
-### Recommended Operating Envelope
-- **Solar Input**: 5V - 18V with max 24VOC (optimal 15-18.8V for Li-Ion charging)
-- **Battery**: 8V - 18.8V (for 4S Li-Ion nominal)
-- **Ambient Temperature**: -10°C to +40°C (recommended); max +50°C
-- **Charge Current**: 0.5A - 3A (max 5A, but thermal limits apply)
+- **Input selection.** The BQ25798 selects one input at a time. When both are present at power-up, VAC1 (POWER) is the primary input (datasheet §7.3.5). When the selected input is removed, the charger switches to the other input if it is valid.
+- **Reverse blocking.** The FET pair blocks reverse current from VBUS back into an unused input.
 
-## 🛡️ Protection Features (Detailed)
+Protection on the power path (rev 0.02):
 
-### Input Over-Voltage Protection (OVP)
-- **Threshold**: ~24V nominal (BQ25798 comparator)
-- **Action**: Disable charging, alert via register bit
-- **Recovery**: Auto when voltage drops below threshold
+| Location | Parts | Purpose |
+|----------|-------|---------|
+| VDC_IN, PV_IN | D8, D9 TVS | Input transient clamp (new in rev 0.02) |
+| VDC_IN, PV_IN | R17/C27, R18/C28 (2 Ω + 1 µF) | Hot-plug RC snubber, as recommended by TI for inputs above 15 V |
+| BAT+ | D7 bidirectional TVS | Battery hot-plug clamp (unidirectional in rev 0.01) |
+| BAT+ | C53, C55 (2 × 100 µF) | Bulk capacitance (new in rev 0.02) |
+| BAT (charger side) | R30 + C41 (2 Ω + 10 µF) | RC damping (new in rev 0.02) |
+| SYS / LOAD | D10 TVS, C54 (100 µF) | Load-side clamp and bulk capacitance (new in rev 0.02) |
 
-### Input Under-Voltage Protection
-- **Threshold**: ~3.1V minimum for BQ25798 operation
-- **Action**: Halt charging, disable outputs if set
+## 3.3 V rail and USB-C
 
-### Thermal Shutdown
-- **Threshold**: >135°C (junction temperature)
-- **Action**: All charging disabled; cooling required before restart
-- **Monitor**: Via BQ25798 STATUS register (bit 0)
+- **3.3 V buck (U1).** A synchronous buck converter with a 6.8 µH inductor and a 100 kΩ / 22 kΩ feedback divider. It is fed from SYS (through D1) or from USB VBUS (through D2), whichever is higher. It supplies the ESP32-C3, RS485 transceiver, status LED and, through JP3, the Grove ports.
+- **USB-C (J1).** Wired to the ESP32-C3 native USB Serial/JTAG (GPIO18/GPIO19), with 5.1 kΩ CC pull-downs (5 V sink).
+  - USB powers the **3.3 V logic only**. It does not feed the charger and cannot charge the battery.
+  - With only USB connected, the BQ25798 is unpowered and does not respond on I2C.
 
-### Charging Safety Timer
-- **Duration**: 10-16 hours typical
-- **Purpose**: Prevent stuck charger charging indefinitely
-- **Reset**: On each new charge cycle (system restart or I2C write)
+## ESP32-C3 and pin map
 
-### Current Limiting
-- **Input DPM**: Limits input current to prevent source brown-out
-- **Charge Current**: Programmable 0-5A
-- **Load OCP**: MOSFET integrated current sense with ~100mΩ Rds(on) limit
+The MCU is an **ESP32-C3FH4** chip: single-core RISC-V up to 160 MHz, 400 KB SRAM, 4 MB in-package flash, 2.4 GHz Wi-Fi 4 (802.11 b/g/n) and Bluetooth 5 LE. It uses a 40 MHz crystal and an **on-board chip antenna** (AE1) with a matching network. There is no external antenna connector.
 
-## 📦 Bill of Materials (BOM) Summary
+| GPIO | Net | Function | Used by firmware |
+|------|-----|----------|------------------|
+| GPIO0 | WIFI_EN | WIFI button (SW3), active high, 10 kΩ pull-down | Yes |
+| GPIO1 | INT_N | BQ25798 interrupt (open drain, 10 kΩ pull-up) | Not yet |
+| GPIO2 | SCL_1 | Software I2C clock to BQ25798 | Yes |
+| GPIO3 | SDA_1 | Software I2C data to BQ25798 | Yes |
+| GPIO4-GPIO7 | IO04-IO07 | J10 header | No |
+| GPIO8 | SDA_0 | Hardware I2C data, Grove ports | Not yet |
+| GPIO9 | SCL_0 | Hardware I2C clock, Grove ports; BOOT button (SW2) | Not yet |
+| GPIO10 | WS2812B | RGB status LED data | Yes |
+| GPIO18/GPIO19 | D-/D+ | USB-C | Yes (programming, serial console) |
+| GPIO20 | U0RXD | RS485 receiver output (RO) | Not yet |
+| GPIO21 | U0TXD | RS485 driver input (DI) | Not yet |
+| CHIP_EN | CHIP_EN | RESET button (SW1), 10 kΩ / 1 µF RC | Yes |
 
-## 🔗 Related Resources
+The ESP32-C3 has one hardware I2C controller. It is kept free for the Grove ports, so the BQ25798 is on a software I2C bus.
 
-- [BQ25798 Datasheet](https://www.ti.com/product/BQ25798)
-- [ESP32-C3 Technical Reference](https://espressif-docs.readthedocs.io/projects/esp-idf/en/v5.0/)
-- [RS485 Best Practices](https://en.wikipedia.org/wiki/RS-485)
-- [ModBee MPPT Charger Schematics](../schematics/)
+## RS485
 
----
+- **Transceiver.** U2 is an automatic-direction RS485 transceiver connected to UART0 (GPIO20 = RO, GPIO21 = DI), with 10 kΩ pull-ups on RO and DI. RE and DE are tied to 3.3 V; no GPIO is used for direction control.
+- **Failsafe bias.** A 1 kΩ pull-up on A and a 1 kΩ pull-down on B.
+- **Termination.** A 120 Ω resistor (R15) is connected by solder bridge JP1. **Cut JP1** to remove it on nodes that are not at either end of the bus.
+- **Connector.** J6: A+, B-, GND-.
 
-For firmware-level I2C register details, see [docs/SOFTWARE.md](./SOFTWARE.md).
+The firmware does not yet implement Modbus or any other RS485 protocol (see the [README](../README.md#firmware-status)).
+
+## Grove I2C
+
+There are two Grove connectors (GROVE 1, GROVE 2) on the hardware I2C bus (GPIO8 = SDA, GPIO9 = SCL), with 4.7 kΩ pull-ups to 3.3 V. **3.3 V logic only.**
+
+The Grove VCC pin (3.3V_I2C) is **not** connected by default. Bridge **JP3 ("3.3V>I2C")** only when the board should power the attached sensor. Leave it open if the Grove bus is powered by another board, so two supplies are never tied together.
+
+## Battery temperature (NTC)
+
+- **Thermistor.** Connect a 10 kΩ NTC (103AT type) to the TS terminal (J11).
+- **Bias network.** TS is biased from REGN by R27 (5.1 kΩ) and R28 (30 kΩ), close to TI's reference values (5.24 kΩ / 30.31 kΩ). The BQ25798 then applies its JEITA temperature window: by default it suspends charging below 0 °C and above 60 °C, and reduces charge current or voltage between those limits.
+- **No thermistor.** Bridge **JP2 ("NTC BYPASS")** to fit a fixed 10 kΩ (R29) in place of the thermistor. Otherwise TS sits outside the VT1-VT5 window and the BQ25798 suspends charging.
+
+## LEDs, buttons and jumpers
+
+| Item | Silkscreen | Function |
+|------|-----------|----------|
+| D3 WS2812B RGB LED | SYS | Firmware status (see below) |
+| D6 green LED | CHG | BQ25798 STAT: on while charging, off when charge is done or disabled, blinks at 1 Hz on a charger fault |
+| SW3 | WIFI | Short press: turn on the Wi-Fi access point |
+| SW1 | RESET | Resets the ESP32-C3 (CHIP_EN) |
+| SW2 | BOOT | Hold while pressing RESET to enter the ROM bootloader |
+| SW4 | QON | BQ25798 QON: wakes the charger from ship mode |
+| JP1 | (RS485 area) | 120 Ω RS485 termination, closed by default; cut to disable |
+| JP2 | NTC BYPASS | Fixed 10 kΩ in place of the battery NTC |
+| JP3 | 3.3V>I2C | Connect 3.3 V to the Grove VCC pins |
+
+SYS LED colours set by the firmware:
+
+| Colour | Meaning |
+|--------|---------|
+| Orange | Starting up |
+| Red | Charger fault reported by the BQ25798 |
+| Yellow | Charging |
+| Green | Charge complete |
+| Blue | Idle (not charging) |
+
+## Schematic revisions
+
+| File | Revision | Date |
+|------|----------|------|
+| [modbee-mppt-ti-c3.pdf](../schematics/modbee-mppt-ti-c3.pdf) | 0.01 | 2025-05-16 |
+| [modbee-mppt-ti-c3-rev0.02.pdf](../schematics/modbee-mppt-ti-c3-rev0.02.pdf) | 0.02 | 2026-04-13 |
+
+Rev 0.02 changes the charger sheet only. It adds:
+
+- TVS diodes on both inputs (D8, D9) and on SYS (D10); D7 on BAT+ becomes bidirectional.
+- 100 µF bulk capacitors on BAT+ (C53, C55) and SYS (C54).
+- An RC damper (R30, C41) on the charger BAT node, and an extra 10 µF on BAT (C56).
+
+The MCU and connector sheets are unchanged.
+
+## Battery voltage reference
+
+Use the manufacturer's datasheet for your cells. Typical values:
+
+| Chemistry | Nominal / cell | Charge voltage / cell | 2S | 3S | 4S |
+|-----------|----------------|-----------------------|----|----|----|
+| Li-ion / Li-Po | 3.6-3.7 V | 4.20 V | 8.4 V | 12.6 V | 16.8 V |
+| LiFePO4 | 3.2 V | 3.60-3.65 V | 7.2-7.3 V | 10.8-10.95 V | 14.4-14.6 V |
+
+The BQ25798 is specified by TI for Li-ion and Li-polymer. LiFePO4 is supported by setting the charge voltage, as above. Lead-acid is not a suitable chemistry for this charger: it has no float stage and its cell voltages do not map onto the BQ25798 cell-count windows.
+
+## References
+
+- [TI BQ25798 product page and datasheet](https://www.ti.com/product/BQ25798)
+- [Espressif ESP32-C3 datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf)
+- [Schematics](../schematics/)

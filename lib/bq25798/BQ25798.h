@@ -7,6 +7,14 @@
  *
  * This is a library for the BQ25798 I2C controlled buck-boost battery charger
  *
+ * @section author Author
+ *
+ * Written by Limor Fried/Ladyada for Adafruit Industries
+ * (https://github.com/adafruit/Adafruit_bq25798).
+ *
+ * Modified for the ModBee MPPT charger: Adafruit BusIO dependency replaced
+ * with direct TwoWire and ESP32_SoftWire bus support.
+ *
  * @section license License
  *
  * BSD license, all text here must be included in any redistribution.
@@ -165,7 +173,7 @@ typedef enum {
  */
 typedef enum {
   BQ25798_VAC_OVP_26V = 0x00,  ///< 26V
-  BQ25798_VAC_OVP_22V = 0x01,  ///< 22V
+  BQ25798_VAC_OVP_18V = 0x01,  ///< 18V
   BQ25798_VAC_OVP_12V = 0x02,  ///< 12V
   BQ25798_VAC_OVP_7V = 0x03    ///< 7V (default)
 } bq25798_vac_ovp_t;

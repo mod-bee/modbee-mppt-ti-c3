@@ -24,7 +24,7 @@ class ModbeeMPPT;
 #define MODBEE_MIN_INPUT_VOLTAGE      3.6f     // Minimum input voltage (V)
 #define MODBEE_MAX_INPUT_VOLTAGE      22.0f    // Maximum input voltage (V)
 #define MODBEE_MIN_INPUT_CURRENT      0.1f     // Minimum input current (A) - datasheet min 100mA
-#define MODBEE_MAX_INPUT_CURRENT      3.3f     // Maximum input current (A) - CORRECTED: datasheet max 3300mA
+#define MODBEE_MAX_INPUT_CURRENT      3.3f     // Maximum input current (A) - datasheet max 3300mA
 #define MODBEE_MIN_SYSTEM_VOLTAGE     2.5f     // Minimum system voltage (V) - datasheet min 2500mV
 #define MODBEE_MAX_SYSTEM_VOLTAGE     16.0f    // Maximum system voltage (V) - datasheet max 16000mV
 #define MODBEE_MIN_BATTERY_VOLTAGE    2.5f     // Minimum battery voltage (V)
@@ -72,12 +72,12 @@ typedef enum {
   MODBEE_TIMER_5HR = 0,
   MODBEE_TIMER_8HR = 1,
   MODBEE_TIMER_12HR = 2,
-  MODBEE_TIMER_24HR = 3    // CORRECTED: Was 20HR, should be 24HR per datasheet
+  MODBEE_TIMER_24HR = 3
 } modbee_charge_timer_t;
 
 typedef enum {
-  MODBEE_PRECHARGE_TIMER_2HR = 0,     // CORRECTED: 2 hours (default)
-  MODBEE_PRECHARGE_TIMER_0_5HR = 1    // CORRECTED: 0.5 hours
+  MODBEE_PRECHARGE_TIMER_2HR = 0,     // 2 hours (default)
+  MODBEE_PRECHARGE_TIMER_0_5HR = 1    // 0.5 hours
 } modbee_precharge_timer_t;
 
 typedef enum {
@@ -185,7 +185,7 @@ typedef enum {
 // PWM switching frequency enumeration (from BQ25798 datasheet)
 typedef enum {
   MODBEE_PWM_FREQ_1_5MHZ = 0,  // 1.5 MHz (default, quieter operation)
-  MODBEE_PWM_FREQ_750KHZ = 1   // 750 kHz (audible range, may cause noise)
+  MODBEE_PWM_FREQ_750KHZ = 1   // 750 kHz (lower switching loss, larger ripple)
 } modbee_pwm_freq_t;
 
 // PFM (Pulse Frequency Modulation) mode settings
@@ -610,7 +610,7 @@ public:
   
   /*!
    * @brief Set VAC overvoltage protection threshold
-   * @param voltage OVP threshold in volts (7V, 12V, 22V, or 26V)
+   * @param voltage OVP threshold in volts (7V, 12V, 18V, or 26V)
    * @return True if successful
    */
   bool setVACOVP(float voltage);
@@ -1171,7 +1171,7 @@ public:
   
   /*!
    * @brief Set input overvoltage protection threshold
-   * @param threshold OVP threshold (7V, 12V, 22V, or 26V)
+   * @param threshold OVP threshold (7V, 12V, 18V, or 26V)
    * @return True if successful
    */
   bool setInputOVPThreshold(float threshold);

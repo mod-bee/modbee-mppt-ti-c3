@@ -287,7 +287,7 @@ void ModbeeMPPT::updateLEDs() {
   } else {
     // Check if charge is complete by looking at charge state
     String state = getChargeStateString();
-    if (state == "Charge Done") {
+    if (state == "Charge Termination Done") {
       _leds[0] = CRGB::Green;   // Charge complete
       _leds[0].fadeToBlackBy(_ledBrightness);
     } else {

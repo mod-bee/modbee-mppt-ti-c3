@@ -1,282 +1,134 @@
-# Getting Started with ModBee MPPT Charger
+# Getting Started
 
-This guide walks you through setup, programming, and deployment of your ModBee MPPT Charger.
+Build and flash the firmware, wire the board in the right order, and set it up for your battery.
 
-## 📋 Prerequisites
+## You will need
 
-### Hardware
-- ModBee MPPT Charger board (LOLIN C3 Mini)
-- USB-C cable (for programming)
-- Solar panel (3.6V - 24V input recommended)
-- Rechargeable battery (1-4 cell Li-Ion, Li-Polymer, or LiFePO4)
+- **Board.** A ModBee MPPT Charger.
+- **USB-C data cable.** For flashing and the serial console.
+- **Battery.** A 2S to 4S Li-ion, Li-Po or LiFePO4 pack, with a fuse close to the battery.
+- **Solar panel and/or DC supply.**
+  - PV input: a 12 V nominal panel with **Voc of 24 V or less** at the coldest expected temperature.
+  - POWER input: 5 V to 24 V.
+- **Battery thermistor.** A 10 kΩ NTC (103AT type) taped to the battery. Without one, bridge the **NTC BYPASS** jumper (JP2).
+- **Software.** [Visual Studio Code](https://code.visualstudio.com/) with the [PlatformIO IDE](https://platformio.org/install/ide?install=vscode) extension, and Git.
 
-### Software
-- **Visual Studio Code** with PlatformIO IDE extension
-- **Python 3.6+** (installed automatically with PlatformIO)
-- **Git** (to clone the repository)
-
-## 💻 Installation & Setup
-
-### Step 1: Install Visual Studio Code + PlatformIO
-
-1. **Install VS Code**: https://code.visualstudio.com/
-2. **Install PlatformIO IDE Extension**:
-   - Open VS Code
-   - Go to Extensions (left sidebar)
-   - Search "PlatformIO IDE"
-   - Click Install
-
-### Step 2: Clone the Repository
+## 1. Build and flash
 
 ```bash
 git clone https://github.com/mod-bee/modbee-mppt-ti-c3.git
 cd modbee-mppt-ti-c3
-code .  # Open in VS Code
 ```
 
-### Step 3: Connect Hardware & Build
+Open the folder in VS Code. PlatformIO picks up `platformio.ini` (environment `lolin_c3_mini`). All libraries are included in `lib/`, so no downloads are needed beyond the PlatformIO ESP32 platform.
 
-**Physical Connections** (before power):
-- Connect solar panel to **J1 (PV+/PV-)**
-- Connect battery to **J2 (BAT+/BAT-)**
-- Connect USB-C to computer
-
-**Upload Firmware**:
-
-In VS Code:
-1. Open PlatformIO
-2. Open project and select mppt project
-3. Click **Upload** (arrow icon)
-   - Firmware compiles and uploads
-   - Progress shown in terminal
+With only USB connected, upload both the firmware and the web interface:
 
 ```bash
-# Or via terminal:
-pio run -e lolin_c3_mini -t upload
+pio run -t upload     # firmware
+pio run -t uploadfs   # web interface (LittleFS image from data/)
 ```
 
-### Step 4: Upload Web Interface Files
+Without the filesystem upload, the charger still works, but the web interface has no pages to serve.
 
-The HTML/CSS/JS files for the web dashboard are stored in `/data/` and need to be uploaded to the device's LittleFS filesystem.
+**Uploading the filesystem image erases the saved settings and statistics.** After an update, re-enter your battery settings before connecting a charging source.
 
-In VS Code PlatformIO:
-1. Click **Upload Filesystem Image** (in PlatformIO sidebar)
-   - Files from `data/` directory upload to device storage
-   - Progress shown in terminal
+If the board does not enter upload mode on its own, hold **BOOT**, press and release **RESET**, then release **BOOT**.
+
+### Serial console
 
 ```bash
-# Or via terminal:
-pio run -e lolin_c3_mini -t uploadfs
+pio device monitor     # 115200 baud
 ```
 
-**⚠️ Important**: Upload filesystem **after** firmware upload for first-time setup.
+The console uses the ESP32-C3 native USB. It prints a short status summary every 2 seconds. With only USB connected, the charger IC has no power, so the readings are not meaningful. That is expected.
 
-### Step 5: Monitor Serial Output
+## 2. Connect the hardware
 
-In VS Code:
-1. Click **Serial Monitor** in PlatformIO sidebar
-2. Baud rate: **115200**
-3. Watch for boot messages:
+Follow this order every time. The reasons are explained in [HARDWARE.md](./HARDWARE.md#connection-and-disconnection-order).
 
-```
-=== ModbeeMPPT API Example ===
-MPPT controller initialized and configured successfully!
-Web server should start automatically...
-```
+**Connect:**
 
-## 🌐 Access Web Interface
+1. **Battery** (BATT+ / GND-). Wait for the SYS status LED to light.
+2. **PV and/or POWER input.**
+3. **Load** (L+ / GND-).
 
-### First Boot
-1. The device starts WiFi AP (access point) automatically
-2. Look for WiFi network: **ModbeeMPPT**
-3. Connect with any device (phone, laptop)
-   - Network is open (no password)
-4. Open browser to: **http://192.168.4.1/**
-   - Dashboard loads showing real-time charging status
-   - Three pages available:
-     - **index.html** - Main dashboard (voltage, current, power, SOC)
-     - **settings.html** - Configuration (battery type, charge limits, MPPT)
-     - **debug.html** - Diagnostics (register dumps, power measurements)
+**Disconnect** in reverse:
 
-### Configuration via Web UI
+1. **Load.**
+2. **PV and/or POWER input.**
+3. **Battery** last.
 
-**Settings Page** provides control over:
-- Battery type (Li-Ion, LiFePO4, Li-Po, Lead-Acid)
-- Cell count (1-4 cells)
-- Charge voltage & current
-- Input voltage/current limits
-- MPPT settings (VOC%, tracking delay)
+**The firmware ships set for a 3S Li-Po pack (12.6 V, 1.0 A).** For any other pack, configure it before connecting a charging source: connect the battery only, set it up in the web interface (step 4), and then connect the input.
 
-Changes are saved to `/config/mppt_config.json` on the device and persist after restart.
+## 3. Open the web interface
 
-## 🚀 First-Time Operation
+1. **Join the access point.** The board starts a Wi-Fi access point called **`ModbeeMPPT`**. It is an open network with no password.
+2. **Open the dashboard.** Browse to **http://192.168.4.1/**. A captive DNS redirects other addresses there too.
+3. **If the network does not appear, press the WIFI button.** The access point is not started at boot when the battery reads below 5 % or is not detected.
+4. **The access point turns off after 5 minutes** to save power. Press **WIFI** to turn it on for another 5 minutes.
 
-### Initial Setup Checklist
+| Page | Address | Use |
+|------|---------|-----|
+| Dashboard | `/` | Live power flow, battery, inputs, system rail, energy totals |
+| Settings | `/settings` | Battery, charging, input, timer and MPPT settings |
+| Debug | `/debug` | Charger status registers and configuration readback |
 
-✅ Firmware uploaded  
-✅ Filesystem uploaded (web files)  
-✅ USB-C connected for power  
-✅ Solar panel connected  
-✅ Battery connected
+The access point is open, and anyone in range can change the charger settings while it is on. Keep that in mind for public installations.
 
-### What Happens on Boot
+## 4. Configure the battery
 
-1. **LED Indicator**:
-   - Green LED turns on ✓ (MCU ready)
-   - Device enters WiFi AP mode
+On the **Settings** page, set the battery type, cell count, charge voltage and charge current, then **Save Settings**.
 
-2. **Web Interface Available**:
-   - Connect to WiFi: **ModbeeMPPT**
-   - Visit: **http://192.168.4.1/**
+- **Saving.** Settings are written to `/config/mppt_config.json` and applied to the charger immediately.
+- **Re-applying.** The firmware re-applies the full settings every 5 minutes, and at every boot.
+- **Validation.** The firmware rejects a charge voltage that does not suit the selected cell count and chemistry. When that happens, the previous settings stay in force.
 
-3. **Auto-Detection**:
-   - Device automatically detects connected battery
-   - Checks solar panel input voltage
-   - Initializes BQ25798 charger
-   - Starts charging if battery detected and solar available
+Typical settings (always check your cell datasheet):
 
-### Monitor Device Status
+| Pack | Battery type | Cells | Charge voltage | Charge current |
+|------|--------------|-------|----------------|----------------|
+| 2S Li-ion / Li-Po | Li-Po | 2 | 8.4 V | up to 3 A |
+| 3S Li-ion / Li-Po (default) | Li-Po | 3 | 12.6 V | 1.0 A default |
+| 4S Li-ion / Li-Po | Li-Po | 4 | 16.8 V | up to 3 A |
+| 2S LiFePO4 | LiFePO4 | 2 | 7.2-7.3 V | up to 3 A |
+| 3S LiFePO4 | LiFePO4 | 3 | 10.8-10.95 V | up to 3 A |
+| 4S LiFePO4 | LiFePO4 | 4 | 14.4-14.6 V | up to 3 A |
 
-**Via Serial Monitor** (115200 baud):
-```
-=== ModbeeMPPT API Example ===
-MPPT controller initialized and configured successfully!
-[Complete comprehensive status]
-Input: 18.2V @ 0.45A
-Battery: 12.4V @ 1.2A (Charging - Bulk)
-System: 12.0V @ 0.05A
-```
+**Other settings:**
 
-**Via Web Dashboard**:
-- Real-time voltage, current, power charts
-- Battery SOC percentage
-- Charging phase indicator
-- System temperature
+- **Charge current.** A common choice is 0.2C to 0.5C of the pack capacity, and no more than 3 A on this board.
+- **MPPT.**
+  - Leave **MPPT enabled** for solar.
+  - **VOC %** sets the panel operating point as a fraction of its open-circuit voltage. The default is 87.5 %; most panels have their maximum power point at 70-90 % of Voc.
+  - **VOC rate** sets how often the panel is sampled.
+- **Factory reset.** **Reset to Defaults** restores the 3S Li-Po defaults.
 
-## ⚙️ Configuring Battery & MPPT
+## Charging behaviour
 
-### Default Settings (3S Li-Ion)
-- **Charge Voltage**: 12.6V
-- **Charge Current**: 1.0A
-- **Battery Type**: Li-Ion
-- **MPPT VOC**: 56.25% of open-circuit voltage (default)
+The BQ25798 runs a standard Li-ion charge cycle:
 
-### Change Configuration
+| CHG_STAT state | What happens |
+|----------------|--------------|
+| Trickle / Pre-charge | Deeply discharged pack: low current until the pre-charge threshold |
+| Fast charge (CC) | Constant current at the charge-current setting |
+| Taper (CV) | Constant voltage at the charge voltage; current falls |
+| Top-off | Optional extra time after taper (top-off timer) |
+| Termination done | Current fell below the termination threshold; charging stops |
 
-**Via Web Interface** (easiest):
-1. Go to **Settings** page
-2. Select your battery type from dropdown
-3. Adjust charge voltage/current limits
-4. Enable/disable MPPT tracking
-5. Click **Save** to persist to device
+Charging restarts when the battery falls by the recharge threshold (default 0.4 V) below the charge voltage. Li-ion chemistries have no float stage.
 
-**Via Serial Debug**:
-```cpp
-// Available methods in firmware:
-modbeeMPPT.printQuickStatus();        // Essential status only
-modbeeMPPT.printStatus();             // Complete status
-modbeeMPPT.printPowerMeasurements();  // Power readings
-modbeeMPPT.printConfiguration();      // Current settings
-modbeeMPPT.printFaults();            // Fault status
-```
+The green **CHG** LED is on while charging and blinks on a charger fault. The **SYS** RGB LED shows the firmware state: yellow while charging, green when done, blue when idle, red on a fault.
 
-## 🔋 Battery Chemistry Selection
+## Troubleshooting
 
-### Pre-configured Types
-- **Li-Ion**: 4.2V/cell (common 1-4S packs)
-- **LiFePO4**: 3.6V/cell (safer, longer life)
-- **Li-Po**: 4.2V/cell (high performance)
-- **Lead-Acid**: 2.0V/cell (traditional)
+| Symptom | Check |
+|---------|-------|
+| No charging | Input above 3.6 V and below the VAC OVP setting; NTC fitted or JP2 bridged; battery voltage inside the configured cell-count range; fault bits on the Debug page |
+| Panel connected but input reads 0 V | Polarity on PV+/GND-; panel Voc above 24 V triggers input over-voltage protection |
+| Access point not visible | Press WIFI; it turns off after 5 minutes |
+| Web page blank or 404 | Filesystem not uploaded: run `pio run -t uploadfs` |
+| Settings rejected | Charge voltage outside the range for the selected cell count and battery type |
+| Serial readings are zero or meaningless | Normal with USB only: the charger IC is unpowered until a battery or input is connected |
 
-Select in Settings page → Battery Type dropdown.
-
-**Adjustable Parameters**:
-- Cell count (2, 3, or 4)
-- Max charging voltage
-- Charge/discharge current limits
-- Device automatically calculates per-cell limits
-
-## 📊 Understanding the Dashboard
-
-### Main Status Indicators
-
-| Indicator | Meaning |
-|-----------|---------|
-| **Input Voltage** | Solar panel or adapter voltage |
-| **Input Current** | Power drawn from source |
-| **Battery Voltage** | Current battery pack voltage |
-| **Charge Current** | Current flowing into battery |
-| **System Output** | Voltage available to loads on LOAD connector |
-| **SOC %** | Estimated state of charge (0-100%) |
-
-### Charging Phases
-
-| Phase | Description |
-|-------|-------------|
-| **Pre-charge** | Low current (0.1-0.5A) until battery reaches safe threshold |
-| **Bulk Charge** | Maximum charge current until ~80% SOC |
-| **Absorption** | Constant voltage, decreasing current until full |
-| **Float** | Trickle charge to maintain 100% SOC |
-| **Idle** | No charging (battery full or no solar) |
-
-## 🔌 Hardware Connections
-
-### Connectors Used During Setup
-
-| Connector | Use | Required |
-|-----------|-----|----------|
-| **J1** | Solar panel input | ✅ Primary power source |
-| **J2** | Battery pack | ✅ Output/charge target |
-| **J3** | Load output | Optional: power external devices |
-| **USB-C** | Programming & debug | ✅ Power + serial terminal |
-
-**Optional Connectors** (not needed for basic setup):
-- J4 (RS485) - For networked systems
-- J5 (Sol+/-) - Alternate solar input
-- J6 (VCC-SYS) - External 12V output
-- J7 (Grove I2C) - External sensors
-
-## 🐛 Troubleshooting
-
-### Web Interface Won't Load
-
-**Problem**: Can't connect to http://192.168.4.1/
-
-**Solutions**:
-1. Verify WiFi connection to **ModbeeMPPT** network
-2. Wait 5 seconds after power-up for web server to start
-3. Check serial monitor for error messages
-4. Re-upload filesystem using **Upload Filesystem Image**
-5. Factory reset: Hold reset button 5+ seconds
-
-### No Charging Occurring
-
-**Problem**: Solar panel/battery connected but no charging
-
-**Check**:
-1. Is solar voltage >4V? (Minimum for BQ25798)
-2. Is battery voltage in valid range? (>3V, <18.8V)
-3. Open **Debug** page → Check charger status
-4. Verify battery type matches actual pack (voltage mismatch disables charging)
-
-### Ground/Polarity Issues
-
-- **Reversed solar polarity**: Will not charge (protection active)
-- **Reversed battery polarity**: Device won't detect battery
-- **Fix**: Power off, check connections, power on
-
-## 📚 Next Steps
-
-1. **Experiment with Settings**: Try different charge currents, voltages
-2. **Monitor Extended Charge**: Watch SOC percentage over time
-3. **Test Load Output**: Connect device to J3 LOAD connector
-4. **Review Logs**: Check Debug page for detailed measurements
-5. **Advanced**: See [docs/SOFTWARE.md](./SOFTWARE.md) for firmware customization
-
-## 📞 Support
-
-**Not working?** Check:
-1. [docs/HARDWARE.md](./HARDWARE.md) - Electrical specifications & safety
-2. [docs/SOFTWARE.md](./SOFTWARE.md) - Firmware architecture & debugging
-3. Serial monitor output at 115200 baud
-4. Web dashboard Debug page for status codes
+See [HARDWARE.md](./HARDWARE.md) for the electrical details and [SOFTWARE.md](./SOFTWARE.md) for firmware internals.

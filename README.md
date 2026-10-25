@@ -1,187 +1,128 @@
 # ModBee MPPT Charger
 
-### Intelligent Solar Charge Controller with MPPT and WiFi Connectivity
+Solar MPPT battery charger for 2S to 4S lithium packs, built on the **TI BQ25798** buck-boost charger and an **ESP32-C3** microcontroller. It is configured and monitored from a browser over Wi-Fi.
 
-A compact, intelligent solar charge controller built on **Texas Instruments' BQ25798** buck-boost battery charger IC, integrated with **ESP32-C3** microcontroller for advanced control, monitoring, and wireless connectivity.
+![ModBee MPPT Charger](./images/modbee-mppt-c3-assembly-1.webp)
 
-![ModBee MPPT Charger Assembly](./images/modbee-mppt-c3-assembly-1.webp)
+## Features
 
-## 🎯 Quick Overview
+- **BQ25798 charging.** Buck-boost charger with charge voltage and current set from the web interface.
+- **Two inputs.**
+  - PV input with the BQ25798's VOC-sampling MPPT.
+  - A second DC input (5-24 V).
+  - Automatic selection between them through external FET pairs.
+- **Battery.** 2S to 4S Li-ion, Li-Po or LiFePO4. JEITA temperature control from a 10 kΩ NTC.
+- **Load output.** From the charger's SYS rail (NVDC power path): it runs from the inputs when present and from the battery otherwise.
+- **Protection.** TVS diodes and RC snubbers on the inputs, battery and load output (schematic rev 0.02).
+- **Web interface.** Live dashboard, settings and register-level debug page, served from the board's own Wi-Fi access point.
+- **Unattended operation.** Settings are stored on the board and re-applied at every boot, and charging resumes automatically after any power loss.
+- **Expansion.** RS485 transceiver with switchable termination, two Grove I2C ports and four spare GPIO on a header.
+- **Packaging.** A 35 mm DIN-rail enclosure, 118 × 42 × 45 mm.
 
-ModBee MPPT Charger brings together:
+## Specifications
 
-• **Texas Instruments BQ25798** - Industry-leading buck-boost MPPT charger IC
-• **ESP32-C3** (RISC-V single-core) - WiFi & Bluetooth Low Energy for wireless telemetry
-• **Maximum Power Point Tracking (MPPT)** - Autonomous solar power harvesting optimization
-• **Multi-Chemistry Support** - 1 to 4-cell Li-Ion, Li-Polymer, or LiFePO4 batteries
-• **RS485 Communication** - Modbus integration for networked setups
-• **Web-Based Interface** - Real-time monitoring and configuration via WiFi
-• **Wide Input Range** - 3.6V to 24V from solar panels, adapters, or variable sources
-• **High Efficiency** - Up to 96.5% conversion efficiency at optimal operating points
-• **Power Saving** - Light sleep mode and intelligent WiFi/BLE management for extended offline operation
+| Item | Value |
+|------|-------|
+| Charger | TI BQ25798, buck-boost, I2C address 0x6B |
+| Microcontroller | ESP32-C3FH4: RISC-V up to 160 MHz, 4 MB flash, Wi-Fi 4, Bluetooth 5 LE, chip antenna |
+| POWER input | 5 V to 24 V DC |
+| PV input | 12 V nominal panel, **Voc 24 V max**, 3 A, 50 W |
+| Battery | 2S to 4S, 6 V to 18 V, charge current up to 3 A |
+| Load output | 3 A, at battery voltage (SYS rail) |
+| Logic supply | 3.3 V synchronous buck from SYS or USB |
+| Interfaces | USB-C (programming, serial console), RS485, 2 × Grove I2C (3.3 V), GPIO header |
+| Indicators | WS2812B RGB status LED (SYS), charger status LED (CHG) |
+| Buttons | WIFI, RESET, BOOT, QON |
 
+There is **no reverse-polarity protection** on the power terminals. Reversed wiring can damage the charger IC and the battery-side capacitors, so check polarity before connecting.
 
-## 🚀 Key Features
+## Connection order
 
-### Power Management
-✅ **Autonomous MPPT** via sampled open-circuit voltage (VOC) tracking  
-✅ **Buck-Boost Topology** - Input voltage adapts seamlessly to output requirements  
-✅ **Synchronous Buck Converter** - Stable 3.3V system rail for MCU and peripherals  
-✅ **Low Quiescent Current** - 17µA in battery-only mode, 500nA in shutdown  
-✅ **Backup Power & UPS** - Operates as standalone charge controller without solar input  
-✅ **Redundant Supply Support** - Dual input channels for supply redundancy and failover  
+The charger is enabled in hardware so it can run unattended. Connect the battery first, so the ESP32-C3 applies your saved battery settings before any charging source is present.
 
-### Power Saving  
-✅ **Light Sleep Mode** - SOC-triggered hibernation for extended battery life  
-✅ **CPU Frequency Scaling** - 160MHz (active) / 80MHz (low-power) modes  
-✅ **WiFi/BLE Control** - Selective enable/disable to minimize idle current  
-✅ **Button Wakeup** - GPIO-triggered immediate wake from sleep  
-✅ **Auto WiFi Timeout** - Disables WiFi after 5 minutes of inactivity  
-✅ **Customizable Setpoints** - Define SOC thresholds for sleep entry  
+| Connecting | Disconnecting |
+|------------|---------------|
+| 1. Battery | 1. Load |
+| 2. PV and/or POWER input | 2. PV and/or POWER input |
+| 3. Load | 3. Battery |
 
-### Charging & Protection  
-✅ **Autonomous Charging Modes** - Or I2C-controlled via ESP32-C3 for custom algorithms  
-✅ **Thermal Regulation** - Temperature-based charging limits with shutdown protection  
-✅ **OVP/OCP Protection** - Input, battery, and MOSFET overcurrent/overvoltage protection  
+The reasons for this order, and what to avoid, are in [docs/HARDWARE.md](./docs/HARDWARE.md#connection-and-disconnection-order).
 
-### Telemetry & Control
-✅ **Integrated 16-bit ADC** - Voltage, current, and temperature monitoring  
-✅ **I2C Interface** - Full register access for microcontroller integration  
-✅ **WiFi Connectivity** - Real-time data streaming and remote configuration  
-✅ **Battery Temperature Sensing** - NTC thermistor monitoring for safe operation  
-✅ **Dual-Color Status LED** - Visual feedback for MCU status and charging state  
+![Connections](./images/modbee-mppt-c3-ti-connections.webp)
 
-### Hardware Integration
-✅ **RS485 Bus** - Modbus RTU master/slave capability for networked systems  
-✅ **Grove I2C Connector** - Easy sensor expansion and external device integration  
-✅ **USB-C Interface** - Power input, programming, and data communication  
-✅ **External Antenna** - Enhanced WiFi/BLE range for remote deployments  
-✅ **Dual Supply Redundancy** - Support for 2x independent power sources with automatic failover  
+## Quick start
 
-## 📋 Hardware Specifications
-
-| Feature | Specification |
-|---------|---------------|
-| **Microcontroller** | ESP32-C3 (RISC-V single-core @ 160 MHz) |
-| **Charger IC** | Texas Instruments BQ25798 |
-| **Input Voltage Range** | 3.6V to 24V (absolute max 30V) |
-| **Charge Current** | 0 to 3A (10mA resolution) |
-| **Battery Voltage (Output)** | 3V to 18.8V (supports 1-4S Li-Ion/LiFePO4) |
-| **System Output (3.3V)** | Synchronous buck regulator, low dropout |
-| **Efficiency** | Up to 96.5% (at optimal operating conditions) |
-| **Quiescent Current** | 17µA (battery-only mode); 500nA (shutdown) |
-| **Communication** | I2C (BQ25798), RS485, WiFi/BLE, USB-C |
-| **Temperature Sensor** | NTC thermistor (10K) for battery monitoring |
-| **Status Indicators** | Dual-color LED (Green: MCU status, Blue: charging) |
-| **Dimensions (L × W × H)** | 118 × 42 × 45 mm | Compact form factor |
-| **Mounting** | DIN Rail Mount | Compatible with standard 35 mm DIN rail systems |
-
-
-**⚠️ Safety**: Verify correct polarity before connecting PV, BAT, and LOAD connectors. Reversed polarity can damage components.
-
-## 💻 Quick Start
-
-### 1. Hardware Setup
-```
-1. Connect solar panel to PV+/PV- (up to 24V)
-2. Connect battery to BAT+/BAT- (e.g., 3S Li-Ion 12.6V nominal)
-3. Optionally connect loads to LOAD+/LOAD-
-4. Connect USB-C for programming and initial configuration
+```bash
+git clone https://github.com/mod-bee/modbee-mppt-ti-c3.git
+cd modbee-mppt-ti-c3
+pio run -t upload      # firmware
+pio run -t uploadfs    # web interface
 ```
 
-### 2. Monitor & Configure
-- **Serial Monitor** (115200 baud): Watch boot messages and solar data telemetry
-- **Web Interface** (WiFi AP mode): Access `http://192.168.4.1/` (after first boot)
+1. **Connect the battery.**
+2. **Join the `ModbeeMPPT` Wi-Fi network** and open **http://192.168.4.1/**.
+   - It is an open network with no password.
+   - If the network is not visible, press **WIFI**.
+3. **On Settings, set the battery type, cell count, charge voltage and current.** The default is 3S Li-Po, 12.6 V, 1.0 A.
+4. **Connect the panel or DC supply, then the load.**
 
-## 📚 Documentation
+Full instructions are in [docs/GETTING_STARTED.md](./docs/GETTING_STARTED.md).
 
-• [docs/GETTING_STARTED.md](./docs/GETTING_STARTED.md) - Quick setup and first-time configuration  
-• [docs/HARDWARE.md](./docs/HARDWARE.md) - Detailed hardware specifications, schematics, and electrical characteristics  
-• [docs/SOFTWARE.md](./docs/SOFTWARE.md) - Firmware guide, API reference, and development patterns  
-• [docs/API_REFERENCE.md](./docs/API_REFERENCE.md) - Complete code examples and library API reference  
+## Firmware status
 
-## 🔧 Default Configuration
+| Feature | Status |
+|---------|--------|
+| Charging, MPPT, dual input, telemetry | Implemented |
+| Web dashboard, settings and debug pages | Implemented |
+| Settings and energy statistics stored on the board | Implemented |
+| Wi-Fi timeout, WIFI button, light sleep | Implemented |
+| Modbus RTU over RS485 | Planned |
+| I2C target (slave) telemetry over Grove | Planned |
+| Bluetooth LE | Not implemented |
 
-The device ships with optimized settings for **3S Li-Ion batteries**:
+## Documentation
 
-| Parameter | Value | Description |
-|-----------|-------|-------------|
-| **Vbat** | 12.6V | 3-cell Li-Ion nominal voltage |
-| **Icharge** | 2A | Default charge current limit |
-| **Vsys** | 12V | System output voltage |
-| **ICM (MPPT)** | 3A | MPPT current limit |
-| **PVOC** | 18V | MPPT sampled voltage (VOC) |
-| **VOC Reset** | 25V | Open-circuit voltage reset threshold |
-| **I2C Address** | 0x6B | BQ25798 (hardware address) |
+| Document | Content |
+|----------|---------|
+| [Getting Started](./docs/GETTING_STARTED.md) | Build, flash, wiring, first configuration, troubleshooting |
+| [Hardware](./docs/HARDWARE.md) | Ratings, connectors, connection order, schematic walkthrough, pin map |
+| [Software](./docs/SOFTWARE.md) | Firmware architecture, start-up sequence, settings file, WebSocket protocol |
+| [API Reference](./docs/API_REFERENCE.md) | `ModbeeMpptAPI` methods and examples |
+| [Schematics](./schematics/) | Rev 0.01 and rev 0.02 (PDF) |
 
-⚠️ **Important**: Adjust `Vbat`, `Icharge`, and `PVOC` via web interface if using different battery chemistries (LiFePO4, 4S, or 1-2S packs).
+## Repository layout
 
-## 🌟 Use Cases
+```
+src/            Application entry point (main.cpp)
+lib/ModbeeMPPT/ Charger controller, API, settings, web server, power saving
+lib/bq25798/    BQ25798 register driver
+lib/...         Third-party libraries (vendored)
+data/           Web interface, uploaded to LittleFS
+docs/           Documentation
+schematics/     Schematic PDFs
+images/         Board renders
+```
 
-### Industrial & Commercial
-• Wireless device charging in field operations  
-• IoT device fleet with WiFi telemetry and Modbus integration  
-• Mobile solar-powered equipment  
+## Contributing
 
-## 🐛 Troubleshooting
+Issues and pull requests are welcome. Areas where help is useful:
 
-### Solar Not Charging
-1. Check polarity on PV+/PV- connectors
-2. Verify PV voltage is above 4V (minimum for BQ25798)
-3. Check BQ25798 status via I2C: read `REG_CHARGER_STATUS` (0x20)
+- Modbus RTU telemetry over the RS485 port
+- I2C target telemetry on the Grove port
+- Additional battery profiles and web interface improvements
 
-### Battery Not Detected
-1. Verify battery voltage on BAT+ via multimeter
-2. Check BQ25798 comparator threshold
-3. Confirm battery temperature is within operating range
-4. See [docs/SOFTWARE.md](./docs/SOFTWARE.md) for I2C diagnostic code
+Test changes that affect charging on real hardware with a fused battery.
 
-### WiFi/Serial Not Responding
-1. Verify USB-C connection and power to ESP32-C3
-2. Check boot mode: hold Boot button while resetting MCU
-3. Re-flash latest firmware via PlatformIO
-4. Monitor serial output at 115200 baud for error messages
+## License
 
-See [docs/HARDWARE.md](./docs/HARDWARE.md) and [docs/SOFTWARE.md](./docs/SOFTWARE.md) for detailed troubleshooting.
+This project is licensed under the **GNU Affero General Public License v3.0**. See [LICENSE](./LICENSE).
 
-## 🤝 Contributing
+Third-party code in `lib/` keeps its own license:
 
-Contributions are welcome and encouraged! Here are active development areas:
+- **ArduinoJson, FastLED, ESP32_SoftWire:** MIT
+- **ESPAsyncWebServer, AsyncTCP:** LGPL-3.0
+- **BQ25798 driver:** BSD. Derived from the Adafruit BQ25798 library by Limor Fried/Ladyada for Adafruit Industries.
 
-**Upcoming Features**
-• **Modbus RTU Telemetry** - Implement Modbus RTU interface for remote monitoring and system integration
-• **I2C Slave Telemetry** - Develop I2C slave protocol for integration with master controllers
+## Disclaimer
 
-**Additional Areas**
-• Support for additional battery chemistries (Li-Po, LiFePO₄, Pb-acid, NiMH)
-• Advanced MPPT algorithms (perturb-and-observe, incremental conductance)
-• Web dashboard visualization enhancements
-• Mobile app for remote monitoring via Bluetooth
-• Performance optimization for MPPT tracking
-
-See [docs/SOFTWARE.md](./docs/SOFTWARE.md#-contributing) for contribution guidelines and more details.
-
-## 📝 License
-
-See [LICENSE](./LICENSE) file for details.
-
-## 📞 Support
-
-For issues, questions, or suggestions:
-
-1. **Hardware Issues?** → Check [docs/HARDWARE.md](./docs/HARDWARE.md) and schematics
-2. **Software/Firmware?** → See [docs/SOFTWARE.md](./docs/SOFTWARE.md)
-3. **Code Examples?** → Review [docs/API_REFERENCE.md](./docs/API_REFERENCE.md)
-4. **Still Stuck?** → Check [examples/](./examples/) folder for working code
-
-## 📦 Project Information
-
-• **Repository**: mod-bee/modbee-mppt-ti-c3  
-• **Platform**: ESP32-C3 (RISC-V)  
-• **Charger IC**: BQ25798 (Texas Instruments)  
-• **Language**: C++/Arduino  
-• **Build System**: PlatformIO (Arduino IDE compatible)  
-• **License**: See LICENSE file  
-
----
-
+This is a lithium battery charger. Incorrect settings or wiring can damage batteries and cause fire. Use cells with their own protection (BMS), fuse the battery connection, and verify the settings against your battery's datasheet before leaving the charger unattended.

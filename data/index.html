@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Modbee MPPT Controller</title>
+    <title>ModBee MPPT Controller</title>
     <style>
         * {
             margin: 0;
@@ -263,7 +263,7 @@
     
     <div class="container">
         <div class="header">
-            <h1>Modbee MPPT Controller</h1>
+            <h1>ModBee MPPT Controller</h1>
             <div id="statusBadges">
                 <span class="status-badge status-not-charging">Initializing...</span>
             </div>
@@ -831,13 +831,7 @@
                     arrow4.classList.add('discharge');
                 }
             }
-            
-            // Debug logging
-            console.log(`Power Flow Update:
-                VIN1: ${vin1Voltage.toFixed(2)}V, ${vin1Current.toFixed(3)}A → Active: ${vin1Active}
-                VIN2: ${vin2Voltage.toFixed(2)}V, ${vin2Current.toFixed(3)}A → Active: ${vin2Active}
-                VSYS: ${vsysVoltage.toFixed(2)}V, ${vsysCurrent.toFixed(3)}A → Active: ${vsysActive}
-                VBAT: ${vbatVoltage.toFixed(2)}V, ${vbatCurrent.toFixed(3)}A → Active: ${vbatActive}, Charging: ${isCharging}, Discharging: ${isDischarging}`);
+
         }
         
         // Start WebSocket connection

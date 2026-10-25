@@ -438,6 +438,11 @@ bool ModbeeMpptAPI::setBatteryType(modbee_battery_type_t type, uint8_t cell_coun
       cell_min = MODBEE_LEAD_ACID_MIN_VOLTAGE;
       cell_max = MODBEE_LEAD_ACID_MAX_VOLTAGE;
       break;
+    case MODBEE_BATTERY_CUSTOM:
+      // Keep the range set via setBatteryVoltageRange(); only the cell count is programmed
+      cell_min = _battery_min_voltage / cell_count;
+      cell_max = _battery_max_voltage / cell_count;
+      break;
     default:
       return false;
   }
@@ -736,8 +741,8 @@ bool ModbeeMpptAPI::setVACOVP(float voltage) {
     ovp_setting = BQ25798_VAC_OVP_7V;
   } else if (voltage <= 12.0f) {
     ovp_setting = BQ25798_VAC_OVP_12V;
-  } else if (voltage <= 22.0f) {
-    ovp_setting = BQ25798_VAC_OVP_22V;
+  } else if (voltage <= 18.0f) {
+    ovp_setting = BQ25798_VAC_OVP_18V;
   } else {
     ovp_setting = BQ25798_VAC_OVP_26V;
   }
@@ -749,7 +754,7 @@ float ModbeeMpptAPI::getVACOVP() {
   switch (ovp_setting) {
     case BQ25798_VAC_OVP_7V:  return 7.0f;
     case BQ25798_VAC_OVP_12V: return 12.0f;
-    case BQ25798_VAC_OVP_22V: return 22.0f;
+    case BQ25798_VAC_OVP_18V: return 18.0f;
     case BQ25798_VAC_OVP_26V: return 26.0f;
     default: return 7.0f;
   }
