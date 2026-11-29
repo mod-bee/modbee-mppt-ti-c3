@@ -8,21 +8,21 @@
 #define MODBEE_STATS_FILE "/data/mppt_stats.json"
 
 struct ModbeeMpptStats {
-    float vin1TotalEnergyWh = 0.0f;
+    double vin1TotalEnergyWh = 0.0;
     float vin1PeakPower = 0.0f;
-    float vin2TotalEnergyWh = 0.0f;
+    double vin2TotalEnergyWh = 0.0;
     float vin2PeakPower = 0.0f;
-    float vbusTotalEnergyWh = 0.0f;
+    double vbusTotalEnergyWh = 0.0;
     float vbusPeakPower = 0.0f;
-    float batteryTotalEnergyWh = 0.0f;
+    double batteryTotalEnergyWh = 0.0;
     float batteryPeakPower = 0.0f;
     float batteryPeakChargeAmps = 0.0f;
     float batteryPeakDischargeAmps = 0.0f;
-    float batteryAmpHoursCharge = 0.0f;
-    float batteryAmpHoursDischarge = 0.0f;
+    double batteryAmpHoursCharge = 0.0;
+    double batteryAmpHoursDischarge = 0.0;
     float batteryPeakDischargePower = 0.0f;
-    float batteryWattHoursDischarge = 0.0f;
-    float systemTotalEnergyWh = 0.0f;
+    double batteryWattHoursDischarge = 0.0;
+    double systemTotalEnergyWh = 0.0;
     float systemPeakPower = 0.0f;
 };
 

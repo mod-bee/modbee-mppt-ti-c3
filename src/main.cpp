@@ -8,9 +8,15 @@ const unsigned long readInterval = 2000;
 
 void setup() {
   Serial.begin(115200);
-  delay(500); // Allow time for the serial monitor to open
 
-  Serial.println("=== ModBee MPPT Charger ===");
+  // Find out why we started (power-on, deep-sleep timer or WIFI button) before anything else
+  modbeeMPPT.powerSave.earlyInit();
+  const bool quickWake = modbeeMPPT.powerSave.isQuickWake();
+  if (!quickWake) {
+    delay(500); // Allow time for the serial monitor to open (skipped on deep-sleep check wakes)
+  }
+
+  Serial.println(quickWake ? "=== ModBee MPPT Charger (deep-sleep check) ===" : "=== ModBee MPPT Charger ===");
 
   // Initialize LEDs
   modbeeMPPT.initializeLEDs();
@@ -22,14 +28,15 @@ void setup() {
     Serial.println("ERROR: MPPT controller initialization failed, check the serial log above");
   }
 
-  // Initialize and enable web server (WiFi AP, DNS, WebSocket)
+  // Initialize the web server; the Wi-Fi AP starts unless this is a deep-sleep check wake
+  // or a flat-battery boot (the WIFI button starts it in both cases)
   modbeeMPPT.initWebServer();
 }
 
 void loop() {
   unsigned long currentTime = millis();
 
-  // Periodic battery detection, charger management, LED updates and web server
+  // Periodic battery detection, charger management, LED updates, web server and power save
   modbeeMPPT.loop();
 
   // Print status every 2 seconds

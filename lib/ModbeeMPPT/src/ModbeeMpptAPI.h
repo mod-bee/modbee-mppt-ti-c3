@@ -128,6 +128,31 @@ typedef struct {
   bool valid;         // Measurement validity
 } modbee_power_data_t;
 
+// One coherent set of charger readings, taken in a single pass (see refreshSnapshot()).
+// Everything shown in the web UI and used for stats/power-save decisions comes from here,
+// so all values on a page belong to the same moment.
+typedef struct {
+  bool valid;             // false until the first complete read, or after an I2C failure
+  uint32_t timestampMs;   // millis() when the snapshot was taken
+  float vbus, ibus;       // V, A (IBUS positive in forward mode)
+  float vac1, vac2;       // V
+  float vbat, ibat;       // V, A (IBAT positive = charging)
+  float vsys;             // V
+  float tsPercent;        // TS as % of REGN
+  float tdie;             // degC
+  uint8_t stat0, stat1, stat2, stat3, stat4, fault0, fault1;  // REG1B..REG21
+  uint8_t ctrl4;          // REG13 (EN_ACDRV1/EN_ACDRV2 show the active input path)
+} modbee_snapshot_t;
+
+// Board TS bias network (KiCad schematic, May 2025): R27 5.1k REGN->TS, R28 30k TS->GND,
+// external NTC on J11 (TS->GND), JP2 + R29 10k (TS->GND) as the NTC bypass.
+#define MODBEE_TS_R_TOP        5100.0f   // R27
+#define MODBEE_TS_R_BOTTOM     30000.0f  // R28
+// Assumed thermistor: 10k at 25 degC, B = 3435 K (103AT type, TI's reference part for this network).
+// Not on the schematic; change these if a different NTC is fitted.
+#define MODBEE_NTC_R25         10000.0f
+#define MODBEE_NTC_BETA        3435.0f
+
 // Comprehensive battery status structure
 typedef struct {
   float charging_voltage;     // Battery voltage while charging (V)
@@ -288,6 +313,39 @@ typedef struct {
 
 class ModbeeMpptAPI {
 public:
+  // ---- Coherent measurement snapshot -------------------------------------------------
+  bool refreshSnapshot();                          // read ADC + status registers once
+  const modbee_snapshot_t& snapshot() const { return _snap; }
+  // Derived values computed from a snapshot (no I2C traffic)
+  modbee_power_data_t snapVbusPower() const;
+  modbee_power_data_t snapBatteryPower() const;
+  modbee_power_data_t snapSystemPowerEstimate() const;   // ISYS by power balance: an estimate
+  modbee_power_data_t snapVAC1Power() const;
+  modbee_power_data_t snapVAC2Power() const;
+  float snapBatteryTemperature() const;            // NAN when the NTC is bypassed or out of range
+  bool snapInputPresent() const;                   // VBUS / VAC1 / VAC2 present status bits
+  bool snapIsCharging() const;
+  uint32_t getI2CErrorCount() const;
+  bool isChargerResponding() const;
+
+  // Thermistor configuration (JP2 bridged = R29 replaces the NTC, no temperature available)
+  void setNtcBypass(bool bypass) { _ntcBypass = bypass; }
+  bool getNtcBypass() const { return _ntcBypass; }
+  static float tsPercentToCelsius(float tsPercent, bool ntcBypass);
+
+  // ---- ADC power control (for sleep) -------------------------------------------------
+  bool adcSleep();                                 // ADC and IBAT discharge sensing off
+  bool adcWake(uint32_t timeoutMs = 1000);         // one fresh one-shot conversion, then continuous
+
+  // ---- Ship-mode low-voltage cut-off -------------------------------------------------
+  bool enterShipMode();                            // returns true if the charger accepted it
+
+  // Voltage-based SOC for the configured chemistry and cell count (0-100 %)
+  float socFromVoltage(float voltage) { return calculateBatterySOC(voltage); }
+
+  // True when the true-battery-voltage measurement is not running (FORCE_IBATDIS off)
+  bool isMeasurementIdle() const { return _tbv_state == TBVS_IDLE; }
+
   /**
    * @brief Enable or disable Input Current Optimizer (ICO)
    * @param enable True to enable ICO, false to disable
@@ -1242,65 +1300,68 @@ public:
 
   // Peak and total energy tracking
   float getVin1PeakPower() const;
-  float getVin1TotalEnergyWh() const;
+  double getVin1TotalEnergyWh() const;
   void resetVin1Stats();
 
   float getVin2PeakPower() const;
-  float getVin2TotalEnergyWh() const;
+  double getVin2TotalEnergyWh() const;
   void resetVin2Stats();
 
   float getVbusPeakPower() const;
-  float getVbusTotalEnergyWh() const;
+  double getVbusTotalEnergyWh() const;
   void resetVbusStats();
 
   float getBatteryPeakPower() const;
-  float getBatteryTotalEnergyWh() const;
+  double getBatteryTotalEnergyWh() const;
   void resetBatteryStats();
 
   float getSystemPeakPower() const;
-  float getSystemTotalEnergyWh() const;
+  double getSystemTotalEnergyWh() const;
   void resetSystemStats();
 
   // Battery stats tracking
   float _batteryPeakChargeAmps = 0, _batteryPeakDischargeAmps = 0;
-  float _batteryAmpHoursCharge = 0, _batteryAmpHoursDischarge = 0;
+  double _batteryAmpHoursCharge = 0, _batteryAmpHoursDischarge = 0;  // double: see updateStats()
   float _batteryPeakDischargePower = 0;
-  float _batteryWattHoursDischarge = 0;
+  double _batteryWattHoursDischarge = 0;
 
   // Battery stats methods
   float getBatteryPeakChargeAmps() const;
   float getBatteryPeakDischargeAmps() const;
-  float getBatteryAmpHoursCharge() const;
-  float getBatteryAmpHoursDischarge() const;
+  double getBatteryAmpHoursCharge() const;
+  double getBatteryAmpHoursDischarge() const;
   float getBatteryPeakDischargePower() const;
-  float getBatteryWattHoursDischarge() const;
+  double getBatteryWattHoursDischarge() const;
   void resetBatteryAmpStats();
   void resetBatteryDischargePowerStats();
 
   // Setters for restoring stats
   void setVin1PeakPower(float p);
-  void setVin1TotalEnergyWh(float e);
+  void setVin1TotalEnergyWh(double e);
 
   void setVin2PeakPower(float p);
-  void setVin2TotalEnergyWh(float e);
+  void setVin2TotalEnergyWh(double e);
 
   void setVbusPeakPower(float p);
-  void setVbusTotalEnergyWh(float e);
+  void setVbusTotalEnergyWh(double e);
 
   void setBatteryPeakPower(float p);
-  void setBatteryTotalEnergyWh(float e);
+  void setBatteryTotalEnergyWh(double e);
 
   void setSystemPeakPower(float p);
-  void setSystemTotalEnergyWh(float e);
+  void setSystemTotalEnergyWh(double e);
 
   void setBatteryPeakChargeAmps(float a);
   void setBatteryPeakDischargeAmps(float a);
-  void setBatteryAmpHoursCharge(float ah);
-  void setBatteryAmpHoursDischarge(float ah);
+  void setBatteryAmpHoursCharge(double ah);
+  void setBatteryAmpHoursDischarge(double ah);
   void setBatteryPeakDischargePower(float p);
-  void setBatteryWattHoursDischarge(float wh);
+  void setBatteryWattHoursDischarge(double wh);
 
 private:
+  modbee_snapshot_t _snap = {};
+  bool _ntcBypass = true;
+  static modbee_power_data_t vacPowerFrom(float vac, float ibus, bool pathActive);
   ModbeeMPPT& _mppt;  // Reference to the ModbeeMPPT instance
   
   // Battery configuration for SoC calculation
@@ -1330,11 +1391,16 @@ private:
   bool _tbv_reading_valid;
   
   // Stats tracking
-  float _vin1PeakPower = 0, _vin1TotalEnergyWh = 0;
-  float _vin2PeakPower = 0, _vin2TotalEnergyWh = 0;
-  float _vbusPeakPower = 0, _vbusTotalEnergyWh = 0;
-  float _batteryPeakPower = 0, _batteryTotalEnergyWh = 0;
-  float _systemPeakPower = 0, _systemTotalEnergyWh = 0;
+  float _vin1PeakPower = 0;
+  double _vin1TotalEnergyWh = 0;
+  float _vin2PeakPower = 0;
+  double _vin2TotalEnergyWh = 0;
+  float _vbusPeakPower = 0;
+  double _vbusTotalEnergyWh = 0;
+  float _batteryPeakPower = 0;
+  double _batteryTotalEnergyWh = 0;
+  float _systemPeakPower = 0;
+  double _systemTotalEnergyWh = 0;
   unsigned long _lastStatsUpdateMs = 0;
   
   // Helper functions

@@ -41,77 +41,53 @@ ModbeeMpptAPI::ModbeeMpptAPI(ModbeeMPPT& mppt) :
 // ========================================================================
 
 void ModbeeMpptAPI::updateStats() {
+  // Uses the snapshot taken by refreshSnapshot() so every figure comes from the same moment.
   unsigned long now = millis();
-  float dt_hours = (now - _lastStatsUpdateMs) / 3600000.0f; // ms to hours
+  // Totals are doubles: a float has ~7 significant digits, so once a total reaches a few
+  // kWh, adding a one-second increment (e.g. 20 W x 1 s = 0.0056 Wh) loses most of it.
+  double dt_hours = (now - _lastStatsUpdateMs) / 3600000.0; // ms to hours
   _lastStatsUpdateMs = now;
+  if (!_snap.valid) return;
+  // After a long gap (light sleep, I2C outage) don't integrate one sample over many minutes
+  if (dt_hours > (120.0 / 3600.0)) dt_hours = 120.0 / 3600.0;
 
-  // VIN1
-  float vin1_power = getVAC1Power().power;
-  if (vin1_power > _vin1PeakPower) _vin1PeakPower = vin1_power;
-  _vin1TotalEnergyWh += vin1_power * dt_hours;
+  const float vin1 = snapVAC1Power().power;
+  const float vin2 = snapVAC2Power().power;
+  const float vbus = snapVbusPower().power;
+  const modbee_power_data_t bat = snapBatteryPower();
+  const float sys = snapSystemPowerEstimate().power;
+  const float chgW = bat.current > 0.0f ? bat.power : 0.0f;
+  const float disW = bat.current < 0.0f ? -bat.power : 0.0f;
+  const float chgA = bat.current > 0.0f ? bat.current : 0.0f;
+  const float disA = bat.current < 0.0f ? -bat.current : 0.0f;
 
-  // VIN2
-  float vin2_power = getVAC2Power().power;
-  if (vin2_power > _vin2PeakPower) _vin2PeakPower = vin2_power;
-  _vin2TotalEnergyWh += vin2_power * dt_hours;
-
-  // VBUS
-  float vbus_power = getVbusPower().power;
-  if (vbus_power > _vbusPeakPower) _vbusPeakPower = vbus_power;
-  _vbusTotalEnergyWh += vbus_power * dt_hours;
-
-  // BAT
-  float bat_power = getBatteryPower().power;
-  float bat_current = getBatteryPower().current;
-  if (bat_power > _batteryPeakPower) _batteryPeakPower = bat_power;
-  // Only accumulate charge energy when charging
-  if (bat_current > 0.0f) {
-    _batteryTotalEnergyWh += bat_power * dt_hours;
-  }
-  // Only accumulate discharge energy when discharging
-  if (bat_current < 0.0f) {
-    float abs_power = -bat_power;
-    _batteryWattHoursDischarge += abs_power * dt_hours;
+  // Peaks only move when two consecutive samples both exceed them, so a single ADC
+  // glitch cannot become a permanent "peak". (Previous sample kept per channel.)
+  static float prev[8] = {0};
+  const float cur[8] = {vin1, vin2, vbus, chgW, disW, sys, chgA, disA};
+  float* peaks[8] = {&_vin1PeakPower, &_vin2PeakPower, &_vbusPeakPower, &_batteryPeakPower,
+                     &_batteryPeakDischargePower, &_systemPeakPower, &_batteryPeakChargeAmps,
+                     &_batteryPeakDischargeAmps};
+  for (int i = 0; i < 8; i++) {
+    const float sustained = cur[i] < prev[i] ? cur[i] : prev[i];
+    if (sustained > *peaks[i]) *peaks[i] = sustained;
+    prev[i] = cur[i];
   }
 
-  // SYS (VSYS) - debounce peak power
-  float sys_power = getSystemPower().power;
-  static int sysPeakDebounce = 0;
-  if (sys_power > _systemPeakPower) {
-    sysPeakDebounce++;
-    if (sysPeakDebounce >= 3) { // Require 3 consecutive samples above previous peak
-      _systemPeakPower = sys_power;
-      sysPeakDebounce = 0;
-    }
-  } else {
-    sysPeakDebounce = 0;
-  }
-  _systemTotalEnergyWh += sys_power * dt_hours;
-
-  // Battery charge/discharge amp tracking
-  if (bat_current > 0.0f) {
-    // Charging
-    if (bat_current > _batteryPeakChargeAmps) _batteryPeakChargeAmps = bat_current;
-    _batteryAmpHoursCharge += bat_current * dt_hours;
-  } else if (bat_current < 0.0f) {
-    // Discharging
-    float abs_current = -bat_current;
-    if (abs_current > _batteryPeakDischargeAmps) _batteryPeakDischargeAmps = abs_current;
-    _batteryAmpHoursDischarge += abs_current * dt_hours;
-  }
-  // Battery discharge power tracking
-  float bat_power_discharge = getBatteryPower().power;
-  float bat_current_discharge = getBatteryPower().current;
-  if (bat_current_discharge < 0.0f) {
-    float abs_power = -bat_power_discharge;
-    if (abs_power > _batteryPeakDischargePower) _batteryPeakDischargePower = abs_power;
-    // _batteryWattHoursDischarge already accumulated above
-  }
+  // Energy and charge totals (rectangle rule, 1 s samples)
+  _vin1TotalEnergyWh += vin1 * dt_hours;
+  _vin2TotalEnergyWh += vin2 * dt_hours;
+  _vbusTotalEnergyWh += vbus * dt_hours;
+  _batteryTotalEnergyWh += chgW * dt_hours;        // energy into the battery
+  _batteryWattHoursDischarge += disW * dt_hours;   // energy out of the battery
+  _systemTotalEnergyWh += sys * dt_hours;          // load (estimate)
+  _batteryAmpHoursCharge += chgA * dt_hours;
+  _batteryAmpHoursDischarge += disA * dt_hours;
 }
 
 // Getters
 float ModbeeMpptAPI::getVin1PeakPower() const { return _vin1PeakPower; }
-float ModbeeMpptAPI::getVin1TotalEnergyWh() const { return _vin1TotalEnergyWh; }
+double ModbeeMpptAPI::getVin1TotalEnergyWh() const { return _vin1TotalEnergyWh; }
 void ModbeeMpptAPI::resetVin1Stats() {
   _vin1PeakPower = 0.0f;
   _vin1TotalEnergyWh = 0.0f;
@@ -119,7 +95,7 @@ void ModbeeMpptAPI::resetVin1Stats() {
 }
 
 float ModbeeMpptAPI::getVin2PeakPower() const { return _vin2PeakPower; }
-float ModbeeMpptAPI::getVin2TotalEnergyWh() const { return _vin2TotalEnergyWh; }
+double ModbeeMpptAPI::getVin2TotalEnergyWh() const { return _vin2TotalEnergyWh; }
 void ModbeeMpptAPI::resetVin2Stats() {
   _vin2PeakPower = 0.0f;
   _vin2TotalEnergyWh = 0.0f;
@@ -127,7 +103,7 @@ void ModbeeMpptAPI::resetVin2Stats() {
 }
 
 float ModbeeMpptAPI::getVbusPeakPower() const { return _vbusPeakPower; }
-float ModbeeMpptAPI::getVbusTotalEnergyWh() const { return _vbusTotalEnergyWh; }
+double ModbeeMpptAPI::getVbusTotalEnergyWh() const { return _vbusTotalEnergyWh; }
 void ModbeeMpptAPI::resetVbusStats() {
   _vbusPeakPower = 0.0f;
   _vbusTotalEnergyWh = 0.0f;
@@ -135,7 +111,7 @@ void ModbeeMpptAPI::resetVbusStats() {
 }
 
 float ModbeeMpptAPI::getBatteryPeakPower() const { return _batteryPeakPower; }
-float ModbeeMpptAPI::getBatteryTotalEnergyWh() const { return _batteryTotalEnergyWh; }
+double ModbeeMpptAPI::getBatteryTotalEnergyWh() const { return _batteryTotalEnergyWh; }
 void ModbeeMpptAPI::resetBatteryStats() {
   _batteryPeakPower = 0.0f;
   _batteryTotalEnergyWh = 0.0f;
@@ -143,7 +119,7 @@ void ModbeeMpptAPI::resetBatteryStats() {
 }
 
 float ModbeeMpptAPI::getSystemPeakPower() const { return _systemPeakPower; }
-float ModbeeMpptAPI::getSystemTotalEnergyWh() const { return _systemTotalEnergyWh; }
+double ModbeeMpptAPI::getSystemTotalEnergyWh() const { return _systemTotalEnergyWh; }
 void ModbeeMpptAPI::resetSystemStats() {
   _systemPeakPower = 0.0f;
   _systemTotalEnergyWh = 0.0f;
@@ -153,26 +129,26 @@ void ModbeeMpptAPI::resetSystemStats() {
 // Stats restoration setters
 // ========================================================================
 void ModbeeMpptAPI::setVin1PeakPower(float p) { _vin1PeakPower = p; }
-void ModbeeMpptAPI::setVin1TotalEnergyWh(float e) { _vin1TotalEnergyWh = e; }
+void ModbeeMpptAPI::setVin1TotalEnergyWh(double e) { _vin1TotalEnergyWh = e; }
 void ModbeeMpptAPI::setVin2PeakPower(float p) { _vin2PeakPower = p; }
-void ModbeeMpptAPI::setVin2TotalEnergyWh(float e) { _vin2TotalEnergyWh = e; }
+void ModbeeMpptAPI::setVin2TotalEnergyWh(double e) { _vin2TotalEnergyWh = e; }
 void ModbeeMpptAPI::setVbusPeakPower(float p) { _vbusPeakPower = p; }
-void ModbeeMpptAPI::setVbusTotalEnergyWh(float e) { _vbusTotalEnergyWh = e; }
+void ModbeeMpptAPI::setVbusTotalEnergyWh(double e) { _vbusTotalEnergyWh = e; }
 void ModbeeMpptAPI::setBatteryPeakPower(float p) { _batteryPeakPower = p; }
-void ModbeeMpptAPI::setBatteryTotalEnergyWh(float e) { _batteryTotalEnergyWh = e; }
+void ModbeeMpptAPI::setBatteryTotalEnergyWh(double e) { _batteryTotalEnergyWh = e; }
 void ModbeeMpptAPI::setSystemPeakPower(float p) { _systemPeakPower = p; }
-void ModbeeMpptAPI::setSystemTotalEnergyWh(float e) { _systemTotalEnergyWh = e; }
+void ModbeeMpptAPI::setSystemTotalEnergyWh(double e) { _systemTotalEnergyWh = e; }
 void ModbeeMpptAPI::setBatteryPeakChargeAmps(float a) { _batteryPeakChargeAmps = a; }
 void ModbeeMpptAPI::setBatteryPeakDischargeAmps(float a) { _batteryPeakDischargeAmps = a; }
-void ModbeeMpptAPI::setBatteryAmpHoursCharge(float ah) { _batteryAmpHoursCharge = ah; }
-void ModbeeMpptAPI::setBatteryAmpHoursDischarge(float ah) { _batteryAmpHoursDischarge = ah; }
+void ModbeeMpptAPI::setBatteryAmpHoursCharge(double ah) { _batteryAmpHoursCharge = ah; }
+void ModbeeMpptAPI::setBatteryAmpHoursDischarge(double ah) { _batteryAmpHoursDischarge = ah; }
 void ModbeeMpptAPI::setBatteryPeakDischargePower(float p) { _batteryPeakDischargePower = p; }
-void ModbeeMpptAPI::setBatteryWattHoursDischarge(float wh) { _batteryWattHoursDischarge = wh; }
+void ModbeeMpptAPI::setBatteryWattHoursDischarge(double wh) { _batteryWattHoursDischarge = wh; }
 
 float ModbeeMpptAPI::getBatteryPeakChargeAmps() const { return _batteryPeakChargeAmps; }
 float ModbeeMpptAPI::getBatteryPeakDischargeAmps() const { return _batteryPeakDischargeAmps; }
-float ModbeeMpptAPI::getBatteryAmpHoursCharge() const { return _batteryAmpHoursCharge; }
-float ModbeeMpptAPI::getBatteryAmpHoursDischarge() const { return _batteryAmpHoursDischarge; }
+double ModbeeMpptAPI::getBatteryAmpHoursCharge() const { return _batteryAmpHoursCharge; }
+double ModbeeMpptAPI::getBatteryAmpHoursDischarge() const { return _batteryAmpHoursDischarge; }
 void ModbeeMpptAPI::resetBatteryAmpStats() {
   _batteryPeakChargeAmps = 0.0f;
   _batteryPeakDischargeAmps = 0.0f;
@@ -182,7 +158,7 @@ void ModbeeMpptAPI::resetBatteryAmpStats() {
 }
 
 float ModbeeMpptAPI::getBatteryPeakDischargePower() const { return _batteryPeakDischargePower; }
-float ModbeeMpptAPI::getBatteryWattHoursDischarge() const { return _batteryWattHoursDischarge; }
+double ModbeeMpptAPI::getBatteryWattHoursDischarge() const { return _batteryWattHoursDischarge; }
 void ModbeeMpptAPI::resetBatteryDischargePowerStats() {
   _batteryPeakDischargePower = 0.0f;
   _batteryWattHoursDischarge = 0.0f;
@@ -212,115 +188,37 @@ modbee_power_data_t ModbeeMpptAPI::getBatteryPower() {
 }
 
 modbee_power_data_t ModbeeMpptAPI::getSystemPower() {
-  modbee_power_data_t data = {0.0f, 0.0f, 0.0f, false};
-  
-  data.voltage = _mppt._bq25798.getADCVSYS();
-  data.valid = (data.voltage > 0.1f);
-  
+  // Fresh-read variant of snapSystemPowerEstimate(): ISYS is not measured by the BQ25798,
+  // it is estimated by power balance (converter losses are counted as load).
+  modbee_snapshot_t s = {};
+  s.vsys = _mppt._bq25798.getADCVSYS();
+  s.vbus = _mppt._bq25798.getADCVBUS();
+  s.ibus = _mppt._bq25798.getADCIBUS();
+  s.vbat = _mppt._bq25798.getADCVBAT();
+  s.ibat = _mppt._bq25798.getADCIBAT();
+  modbee_power_data_t data = {s.vsys, 0.0f, 0.0f, s.vsys > 0.1f};
   if (!data.valid) return data;
-  
-  // Calculate system current using the fundamental power balance equation:
-  // IBUS * VBUS = IBAT * VBAT + ISYS * VSYS + Converter_Losses
-  // Rearranging: ISYS = (IBUS * VBUS - IBAT * VBAT) / VSYS
-  
-  float ibus_current = _mppt._bq25798.getADCIBUS();
-  float vbus_voltage = _mppt._bq25798.getADCVBUS();
-  float ibat_current = _mppt._bq25798.getADCIBAT();
-  float vbat_voltage = _mppt._bq25798.getADCVBAT();
-  
-  // Power at different domains
-  float input_power = ibus_current * vbus_voltage;   // Input power (VIN domain)
-  float battery_power = ibat_current * vbat_voltage; // Battery power (charging = +, discharging = -)
-  
-  // System power = Input power - Battery power (with converter efficiency considered)
-  float available_power = input_power - battery_power;
-  
-  // Calculate system current from available power and system voltage
-  data.current = available_power / data.voltage;
-  data.power = data.current * data.voltage;  // Actual system power at VSYS voltage
-  
-  // Sanity checks
-  if (data.current < 0.0f) {
-    // If calculated current is negative, system is not being powered
-    data.current = 0.0f;
-    data.power = 0.0f;
-  }
-  
+  float available_power = s.ibus * s.vbus - s.ibat * s.vbat;
+  data.current = available_power / s.vsys;
+  if (data.current < 0.0f) data.current = 0.0f;
+  data.power = data.current * s.vsys;
   return data;
 }
 
 modbee_power_data_t ModbeeMpptAPI::getVAC1Power() {
-  modbee_power_data_t data = {0.0f, 0.0f, 0.0f, false};
-  
-  data.voltage = _mppt._bq25798.getADCVAC1();
-  data.valid = (data.voltage > 0.1f);
-  
-  if (!data.valid) return data;
-  
-  // Calculate VAC1 current based on power conservation
-  // VAC1 power should be proportional to VBUS power based on voltage ratio
-  float vbus_voltage = _mppt._bq25798.getADCVBUS();
-  float ibus_current = _mppt._bq25798.getADCIBUS();
-  
-  if (vbus_voltage > 0.1f && ibus_current > 0.001f) {
-    // Assume VAC1 is the actual input source, and VBUS is just the input to the IC
-    // If VAC1 ≈ VBUS, then VAC1 current ≈ IBUS current
-    float voltage_ratio = data.voltage / vbus_voltage;
-    data.current = ibus_current * voltage_ratio;  // Current scales inversely with voltage for same power
-    data.power = data.voltage * data.current;
-  } else {
-    data.current = 0.0f;
-    data.power = 0.0f;
-  }
-  
-  return data;
+  bool active = _mppt._bq25798.getACDRV1enable();   // EN_ACDRV1 shows the active input path
+  return vacPowerFrom(_mppt._bq25798.getADCVAC1(), _mppt._bq25798.getADCIBUS(), active);
 }
 
 modbee_power_data_t ModbeeMpptAPI::getVAC2Power() {
-  modbee_power_data_t data = {0.0f, 0.0f, 0.0f, false};
-  
-  data.voltage = _mppt._bq25798.getADCVAC2();
-  data.valid = (data.voltage > 0.1f);
-  
-  if (!data.valid) return data;
-  
-  // Calculate VAC2 current based on power conservation
-  // VAC2 power should be proportional to VBUS power based on voltage ratio
-  float vbus_voltage = _mppt._bq25798.getADCVBUS();
-  float ibus_current = _mppt._bq25798.getADCIBUS();
-  
-  if (vbus_voltage > 0.1f && ibus_current > 0.001f) {
-    // Assume VAC2 is the actual input source, and VBUS is just the input to the IC
-    // If VAC2 ≈ VBUS, then VAC2 current ≈ IBUS current
-    float voltage_ratio = data.voltage / vbus_voltage;
-    data.current = ibus_current * voltage_ratio;  // Current scales inversely with voltage for same power
-    data.power = data.voltage * data.current;
-  } else {
-    data.current = 0.0f;
-    data.power = 0.0f;
-  }
-  
-  return data;
+  bool active = _mppt._bq25798.getACDRV2enable();   // EN_ACDRV2 shows the active input path
+  return vacPowerFrom(_mppt._bq25798.getADCVAC2(), _mppt._bq25798.getADCIBUS(), active);
 }
 
 float ModbeeMpptAPI::getEfficiency() {
-  modbee_power_data_t input = getVbusPower();
-  modbee_power_data_t battery = getBatteryPower();
-  modbee_power_data_t system = getSystemPower();
-  
-  if (input.power <= 0.1f) return 0.0f; // Avoid division by zero
-  
-  // Efficiency = Total output power / Input power
-  // Total output = Battery power (if charging) + System power
-  float total_output_power = system.power;
-  
-  // Only add battery power if it's positive (charging)
-  if (battery.power > 0.0f) {
-    total_output_power += battery.power;
-  }
-  
-  float efficiency = (total_output_power / input.power) * 100.0f;
-  return clampValue(efficiency, 0.0f, 100.0f); // Allow slightly over 100% due to measurement errors
+  // Not measurable on this board: the BQ25798 has no ISYS ADC, so load power is itself
+  // derived as input minus battery power, which would always give 100 %.
+  return NAN;
 }
 
 // ========================================================================
@@ -372,51 +270,7 @@ float ModbeeMpptAPI::getBatteryChargePercent() {
 }
 
 float ModbeeMpptAPI::getBatteryTemperature() {
-  // Get TS ADC reading as percentage (0-100%)
-  float ts_percent = _mppt._bq25798.getADCTS();
-  
-  // Convert percentage to actual temperature using 10k NTC thermistor characteristics
-  // The BQ25798 uses a voltage divider with the NTC thermistor
-  // TS% = (V_TS / V_REG) * 100
-  // For a 10k NTC at 25°C with beta = 3380K (typical values)
-  
-  // Convert percentage to voltage ratio (0.0 to 1.0)
-  float voltage_ratio = ts_percent / 100.0f;
-  
-  // Calculate thermistor resistance from voltage divider
-  // Assuming pull-up resistor of 10k (typical for BQ25798)
-  // R_NTC = R_PULLUP * (V_TS / (V_REG - V_TS))
-  // voltage_ratio = V_TS / V_REG, so:
-  // R_NTC = R_PULLUP * (voltage_ratio / (1 - voltage_ratio))
-  const float R_PULLUP = 10000.0f;  // 10k pull-up resistor
-  
-  if (voltage_ratio >= 0.999f) {
-    // Prevent division by zero, return very high temperature
-    return 150.0f;
-  }
-  
-  float r_ntc = R_PULLUP * (voltage_ratio / (1.0f - voltage_ratio));
-  
-  // Convert resistance to temperature using Steinhart-Hart equation (simplified beta model)
-  // 1/T = 1/T0 + (1/Beta) * ln(R/R0)
-  // Where: T0 = 298.15K (25°C), R0 = 10000 ohms, Beta = 3380K (typical for 10k NTC)
-  const float T0 = 298.15f;     // 25°C in Kelvin
-  const float R0 = 10000.0f;    // 10k reference resistance at 25°C  
-  const float BETA = 3380.0f;   // Beta coefficient for typical 10k NTC
-  
-  if (r_ntc <= 0) {
-    // Invalid resistance, return error temperature
-    return -40.0f;
-  }
-  
-  float temp_kelvin = 1.0f / ((1.0f / T0) + (1.0f / BETA) * log(r_ntc / R0));
-  float temp_celsius = temp_kelvin - 273.15f;
-  
-  // Clamp to reasonable range (-40°C to 150°C)
-  if (temp_celsius < -40.0f) temp_celsius = -40.0f;
-  if (temp_celsius > 150.0f) temp_celsius = 150.0f;
-  
-  return temp_celsius;
+  return tsPercentToCelsius(_mppt._bq25798.getADCTS(), _ntcBypass);
 }
 
 bool ModbeeMpptAPI::setBatteryType(modbee_battery_type_t type, uint8_t cell_count) {
@@ -501,13 +355,13 @@ void ModbeeMpptAPI::updateTrueBatteryVoltage() {
  * @return True battery voltage in volts
  */
 float ModbeeMpptAPI::getTrueBatteryVoltage() {
-  // If charging, use the last true battery voltage measurement from state machine
-  if (isCharging()) {
+  // While charging, use the last "true" reading from the state machine. Until the first
+  // reading exists, fall back to the live ADC value rather than reporting 0 V (which would
+  // read as 0 % SOC and could push power save into deep sleep).
+  if (isCharging() && _tbv_reading_valid) {
     return _tbv_last_reading;
-  } else {
-    // If not charging, the current VBAT reading is effectively the true battery voltage
-    return _mppt._bq25798.getADCVBAT();
   }
+  return _mppt._bq25798.getADCVBAT();
 }
 
 void ModbeeMpptAPI::update() {
@@ -985,7 +839,8 @@ modbee_watchdog_timer_t ModbeeMpptAPI::getWatchdogTimer() {
 }
 
 bool ModbeeMpptAPI::setShippingMode(bool enable) {
-  return _mppt._bq25798.setShipFETmode(enable ? BQ25798_SDRV_SHIP : BQ25798_SDRV_IDLE);
+  // Ship mode needs SFET_PRESENT = 1 first, or the SDRV_CTRL write is ignored
+  return enable ? enterShipMode() : _mppt._bq25798.setShipFETmode(BQ25798_SDRV_IDLE);
 }
 
 bool ModbeeMpptAPI::getShipMode() {
@@ -998,36 +853,13 @@ float ModbeeMpptAPI::getDieTemperature() {
 }
 
 bool ModbeeMpptAPI::detectBatteryConnected() {
-  // Implementation based on BQ25798 datasheet section 9.3.6
-  // Method: Disable charging, force IBAT discharge, then read ADC BAT voltage
-  
-  // Store current states
-  //bool originalChargeState = getChargeEnable();
-  //bool originalDischargeState = _mppt._bq25798.getForceBattDischarge();
-  
-  // Step 1: Disable charging to stop BAT pin capacitance charging
-  //setChargeEnable(false);
-  
-  // Step 2: Force battery discharge current (as per datasheet)
-  _mppt._bq25798.setForceBattDischarge(true);
-  
-  // Step 3: Read VBAT voltage directly
+  // VBAT ADC inside a plausible battery range. This used to pulse FORCE_IBATDIS on every
+  // call (several times a second from the web UI), but the ADC value it read was from the
+  // previous conversion, so the pulse never affected the result. It only added register
+  // churn and raced the true-battery-voltage state machine, so it is gone.
   float vbat = _mppt._bq25798.getADCVBAT();
-  
-  // Step 4: Analyze the results
-  // With no battery and discharge forced, VBAT should drop significantly below VSYS
-  // With a real battery, VBAT should remain close to battery voltage
-  bool batteryVoltageRange = (vbat > MODBEE_MIN_BATTERY_VOLTAGE && vbat < MODBEE_MAX_BATTERY_VOLTAGE);  // Reasonable battery range
-
-  // Step 5: Restore original states
-  _mppt._bq25798.setForceBattDischarge(false);
-  //setChargeEnable(originalChargeState);
-  
-  // Battery is likely connected if:
-  // 1. VBAT doesn't drop significantly when discharge is forced
-  // 2. VBAT is in reasonable battery voltage range
-  
-  return batteryVoltageRange;
+  if (!_mppt._bq25798.lastTransferOk()) return false;
+  return (vbat > MODBEE_MIN_BATTERY_VOLTAGE && vbat < MODBEE_MAX_BATTERY_VOLTAGE);
 }
 
 bool ModbeeMpptAPI::setBatteryDischargeSenseEnable(bool enable) {
@@ -1523,4 +1355,155 @@ modbee_fault1_t ModbeeMpptAPI::getFault1() {
 
 float ModbeeMpptAPI::getRawTSPercent() {
   return _mppt._bq25798.getADCTS(); // Raw TS ADC reading as percentage
+}
+
+
+// ========================================================================
+// SNAPSHOT, DERIVED VALUES, ADC SLEEP AND SHIP MODE
+// ========================================================================
+
+bool ModbeeMpptAPI::refreshSnapshot() {
+  BQ25798& bq = _mppt._bq25798;
+  uint32_t errorsBefore = bq.getI2CErrorCount();
+  modbee_snapshot_t s = {};
+  s.vbus = bq.getADCVBUS();
+  s.ibus = bq.getADCIBUS();
+  s.vac1 = bq.getADCVAC1();
+  s.vac2 = bq.getADCVAC2();
+  s.vbat = bq.getADCVBAT();
+  s.ibat = bq.getADCIBAT();
+  s.vsys = bq.getADCVSYS();
+  s.tsPercent = bq.getADCTS();
+  s.tdie = bq.getADCTDIE();
+  s.stat0 = bq.getChargerStatus0();
+  s.stat1 = bq.getChargerStatus1();
+  s.stat2 = bq.getChargerStatus2();
+  s.stat3 = bq.getChargerStatus3();
+  s.stat4 = bq.getChargerStatus4();
+  s.fault0 = bq.getFaultStatus0();
+  s.fault1 = bq.getFaultStatus1();
+  uint8_t ctrl4 = 0;
+  bq.readRegisterDirect(BQ25798_REG_CHARGER_CONTROL_4, &ctrl4);
+  s.ctrl4 = ctrl4;
+  s.timestampMs = millis();
+  s.valid = (bq.getI2CErrorCount() == errorsBefore);
+  _snap = s;
+  return s.valid;
+}
+
+modbee_power_data_t ModbeeMpptAPI::vacPowerFrom(float vac, float ibus, bool pathActive) {
+  // VAC1 and VAC2 each feed VBUS through their own ACFET-RBFET pair (Q1/Q3, Q2/Q4).
+  // Only one pair can be on at a time (datasheet 7.3.5), so the active input carries IBUS
+  // and the other carries nothing.
+  modbee_power_data_t d = {vac, 0.0f, 0.0f, vac > 0.1f};
+  if (d.valid && pathActive && ibus > 0.0f) {
+    d.current = ibus;
+    d.power = vac * ibus;
+  }
+  return d;
+}
+
+modbee_power_data_t ModbeeMpptAPI::snapVbusPower() const {
+  modbee_power_data_t d = {_snap.vbus, _snap.ibus, _snap.vbus * _snap.ibus, _snap.vbus > 0.1f};
+  return d;
+}
+
+modbee_power_data_t ModbeeMpptAPI::snapBatteryPower() const {
+  modbee_power_data_t d = {_snap.vbat, _snap.ibat, _snap.vbat * _snap.ibat, _snap.vbat > 0.1f};
+  return d;
+}
+
+modbee_power_data_t ModbeeMpptAPI::snapSystemPowerEstimate() const {
+  // IBUS*VBUS = IBAT*VBAT + ISYS*VSYS + losses. The BQ25798 has no ISYS ADC, so this
+  // counts converter losses as load. Treat it as an estimate.
+  modbee_power_data_t d = {_snap.vsys, 0.0f, 0.0f, _snap.vsys > 0.1f};
+  if (!d.valid) return d;
+  float p = _snap.ibus * _snap.vbus - _snap.ibat * _snap.vbat;
+  if (p < 0.0f) p = 0.0f;
+  d.current = p / _snap.vsys;
+  d.power = p;
+  return d;
+}
+
+modbee_power_data_t ModbeeMpptAPI::snapVAC1Power() const {
+  return vacPowerFrom(_snap.vac1, _snap.ibus, (_snap.ctrl4 & 0x40) != 0);  // REG13 bit 6 EN_ACDRV1
+}
+
+modbee_power_data_t ModbeeMpptAPI::snapVAC2Power() const {
+  return vacPowerFrom(_snap.vac2, _snap.ibus, (_snap.ctrl4 & 0x80) != 0);  // REG13 bit 7 EN_ACDRV2
+}
+
+float ModbeeMpptAPI::snapBatteryTemperature() const {
+  return tsPercentToCelsius(_snap.tsPercent, _ntcBypass);
+}
+
+bool ModbeeMpptAPI::snapInputPresent() const {
+  // REG1B: bit 0 VBUS_PRESENT, bit 1 AC1_PRESENT, bit 2 AC2_PRESENT
+  return (_snap.stat0 & 0x07) != 0;
+}
+
+bool ModbeeMpptAPI::snapIsCharging() const {
+  uint8_t state = (_snap.stat1 >> 5) & 0x07;   // REG1C CHG_STAT
+  return state >= 1 && state <= 6 && state != 5; // trickle, pre, CC, CV, top-off
+}
+
+uint32_t ModbeeMpptAPI::getI2CErrorCount() const {
+  return _mppt._bq25798.getI2CErrorCount();
+}
+
+bool ModbeeMpptAPI::isChargerResponding() const {
+  return _mppt._bq25798.lastTransferOk();
+}
+
+float ModbeeMpptAPI::tsPercentToCelsius(float tsPercent, bool ntcBypass) {
+  // TS = REGN * Rlow / (R27 + Rlow), Rlow = R28 || R_NTC (|| R29 when JP2 is bridged).
+  // With JP2 bridged the fixed 10k R29 stands in for the NTC, so there is no temperature
+  // to report (and an NTC fitted at the same time would be in parallel with R29).
+  if (ntcBypass) return NAN;
+  float ratio = tsPercent / 100.0f;
+  if (ratio <= 0.01f || ratio >= 0.99f) return NAN;           // open or shorted TS
+  float r_low = MODBEE_TS_R_TOP * ratio / (1.0f - ratio);
+  float g_ntc = 1.0f / r_low - 1.0f / MODBEE_TS_R_BOTTOM;     // remove R28 from the parallel pair
+  if (g_ntc <= 0.0f) return NAN;                               // no NTC fitted (TS above R28-only level)
+  float r_ntc = 1.0f / g_ntc;
+  const float T0 = 298.15f;
+  float t_kelvin = 1.0f / (1.0f / T0 + logf(r_ntc / MODBEE_NTC_R25) / MODBEE_NTC_BETA);
+  float t_c = t_kelvin - 273.15f;
+  if (t_c < -40.0f || t_c > 125.0f) return NAN;
+  return t_c;
+}
+
+bool ModbeeMpptAPI::adcSleep() {
+  // REG2E ADC_EN = 0 stops conversions (datasheet 6.5: IQ_BAT_ON is 17 uA with the ADC
+  // disabled and 540 uA with it enabled, VBAT = 8 V, battery only).
+  bool ok = _mppt._bq25798.setADCEnable(false);
+  ok &= _mppt._bq25798.setBatDischargeSenseEnable(false);   // EN_IBAT: "using higher Iq"
+  return ok;
+}
+
+bool ModbeeMpptAPI::adcWake(uint32_t timeoutMs) {
+  // Start a one-shot conversion and wait for ADC_DONE_STAT (REG1E bit 5: 0 = not complete,
+  // 1 = complete, one-shot mode only), so the first readings after a sleep are fresh,
+  // then go back to continuous mode for the awake period.
+  bool ok = _mppt._bq25798.setBatDischargeSenseEnable(true);
+  ok &= _mppt._bq25798.configureADC(BQ25798_ADC_RES_15BIT, BQ25798_ADC_AVG_1, BQ25798_ADC_RATE_ONE_SHOT);
+  uint32_t start = millis();
+  bool done = false;
+  while (millis() - start < timeoutMs) {
+    delay(20);
+    if (_mppt._bq25798.isADCConversionDone()) { done = true; break; }
+  }
+  ok &= _mppt._bq25798.configureADC(BQ25798_ADC_RES_15BIT, BQ25798_ADC_AVG_1, BQ25798_ADC_RATE_CONTINUOUS);
+  return ok && done;
+}
+
+bool ModbeeMpptAPI::enterShipMode() {
+  // SFET_PRESENT (REG14 bit 7) must be 1 or SDRV_CTRL stays locked at 00 (datasheet Table 7-30).
+  // SDRV_DLY = 0 keeps the 10 s delay so stats can be written before the board loses power.
+  // The charger ignores/clears the ship-mode request when an adapter is present (7.3.12.2).
+  BQ25798& bq = _mppt._bq25798;
+  bool ok = bq.setShipFETpresent(true);
+  ok &= bq.setShipFET10sDelay(true);
+  ok &= bq.setShipFETmode(BQ25798_SDRV_SHIP);
+  return ok && (bq.getShipFETmode() == BQ25798_SDRV_SHIP);
 }

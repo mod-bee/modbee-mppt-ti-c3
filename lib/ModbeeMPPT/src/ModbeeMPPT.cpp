@@ -11,16 +11,16 @@ ModbeeMPPT::ModbeeMPPT()
     statsLog(&api),
     powerSave(*this),
     _webServer(nullptr),
-    _webServerEnabled(false),
-  _lowPowerBootMode(false),
-  _cachedSOC(0.0f),
     _leds(nullptr),
     _numLeds(0),
     _ledBrightness(250),
     _ledsInitialized(false),
     _lastErrorBlink(0),
     _errorBlinkState(false),
-    _batteryPresent(false)
+    _cachedSOC(0.0f),
+    _batteryPresent(false),
+    _chargerOnline(false),
+    _lowPowerBootMode(false)
 {
   // Load default intervals (will be overridden when config loads)
   _batteryCheckInterval = 30000;
@@ -34,70 +34,105 @@ bool ModbeeMPPT::begin(const char* configFile) {
   // Always boot radios off and at 80MHz to minimize consumption until we decide otherwise
   powerSave.disableWiFi();
   powerSave.disableBluetooth();
-  // Initialize I2C and BQ25798
+
+  // Initialize I2C and BQ25798. The charger's registers are reachable about 20 ms after
+  // its power-on reset (datasheet 7.3.3), so retry briefly before giving up.
   _i2c.begin(SDA_PIN, SCL_PIN);
-  if (!_bq25798.begin(BQ25798_I2C_ADDRESS)) {
-    return false;
+  _chargerOnline = false;
+  for (int attempt = 0; attempt < 5 && !_chargerOnline; attempt++) {
+    _chargerOnline = _bq25798.begin(BQ25798_I2C_ADDRESS);
+    if (!_chargerOnline) delay(20);
   }
-  
-  // Initialize configuration system
+  if (!_chargerOnline) {
+    Serial.println("ERROR: BQ25798 not responding on I2C (SDA GPIO3, SCL GPIO2). "
+                   "The charger still runs on its PROG defaults; retrying every minute.");
+  }
+
+  // Initialize configuration system (also needed when the charger is offline, so the
+  // web UI shows the saved settings)
   if (!config.begin()) {
     Serial.println("Warning: Failed to initialize config system, using defaults");
   }
-  
-  // Load intervals from configuration
-  const auto& configData = config.data;
-  _batteryCheckInterval = configData.battery_check_interval;
-  _socCheckInterval = configData.soc_check_interval;
-  _ledUpdateInterval = 1000;  // Hardcoded 1 second LED update interval
+  applyRuntimeConfig();
 
-  // Apply critical non-user-configurable settings (ADC, watchdog, HIZ)
-  applyCriticalSettings();
-  
-  // Apply all user-configurable settings from config (including MPPT)
-  if (!config.applyToMPPT(api)) {
-    Serial.println("Warning: Failed to apply configuration, using current settings");
+  if (_chargerOnline) {
+    // Apply critical non-user-configurable settings (ADC, watchdog, HIZ)
+    applyCriticalSettings();
+
+    // Apply all user-configurable settings from config (including MPPT)
+    if (!config.applyToMPPT(api)) {
+      Serial.printf("Warning: Failed to apply configuration: %s\n", config.lastError());
+    }
+
+    // Charge-at-boot: charging is always enabled here (intentional, see docs).
+    _batteryPresent = api.detectBatteryConnected();
+    float bootSoc = api.getActualBatterySOC();
+    _cachedSOC = bootSoc; // seed cached SOC at boot
+    bool flatOrMissing = (!_batteryPresent) || (bootSoc < _lowPowerSocThreshold);
+    if (flatOrMissing) {
+      // Force charging path to recover system. Ensure charge path enabled and HIZ off.
+      api.setHIZMode(false);
+      api.setChargeEnable(true);
+      _lowPowerBootMode = true;
+    } else {
+      // Normal behavior: enable charging based on detection
+      api.setChargeEnable(_batteryPresent);
+    }
+
+    api.updateTrueBatteryVoltage();
+    api.refreshSnapshot();
   }
-  
-  // Perform battery detection before enabling charging
-  _batteryPresent = api.detectBatteryConnected();
-  float bootSoc = api.getActualBatterySOC();
-  _cachedSOC = bootSoc; // seed cached SOC at boot
-  bool flatOrMissing = (!_batteryPresent) || (bootSoc < _lowPowerSocThreshold);
-  if (flatOrMissing) {
-    // Force charging path to recover system. Ensure charge path enabled and HIZ off.
-    api.setHIZMode(false);
-    api.setChargeEnable(true);
-    _lowPowerBootMode = true;
-  } else {
-    // Normal behavior: enable charging based on detection
-    api.setChargeEnable(_batteryPresent);
-  }
-  
-  api.updateTrueBatteryVoltage();
-  
+
   Serial.println("MPPT initialized with configuration:");
   config.printConfig();
-  
+
   statsLog.begin();
   statsLog.loadStatsToAPI();
 
   powerSave.begin();
-  
-  return true;
+
+  return _chargerOnline;
 }
 
-/*
-void ModbeeMPPT::enableChargingIfBatteryPresent() {
-  // Convenient function to check for battery and enable charging if found
-  _batteryPresent = api.detectBatteryConnected();
-  if (_batteryPresent) {
-    api.setChargeEnable(true);
-  } else {
-    api.setChargeEnable(false);
+void ModbeeMPPT::applyRuntimeConfig() {
+  const auto& d = config.data;
+  _batteryCheckInterval = d.battery_check_interval;
+  _socCheckInterval = d.soc_check_interval;
+  _configApplyInterval = d.config_apply_interval;
+  api.setNtcBypass(d.ntc_bypass);
+  powerSave.configure(d.ps_enable, d.ps_soc_threshold, d.ps_awake_s, d.ps_light_sleep_s,
+                      d.ps_deep_sleep_min, d.ps_deep_wake_s);
+  if (!d.cutoff_enable) {
+    _cutoffLowCount = 0;
   }
 }
-*/
+
+void ModbeeMPPT::checkCutoff() {
+  // Optional low-voltage cut-off. With no input present and the battery below the
+  // configured voltage for several consecutive readings, put the charger in ship mode:
+  // the ship FET (Q5) disconnects the battery and the whole board (load and ESP32) turns
+  // off after the 10 s SDRV delay. It comes back when an input appears (or QON is pressed).
+  const auto& d = config.data;
+  if (!d.cutoff_enable || _cutoffPending) {
+    _cutoffLowCount = 0;
+    return;
+  }
+  const modbee_snapshot_t& s = api.snapshot();
+  if (!s.valid) return;
+  const float cutoffV = d.cutoff_cell_voltage * d.battery_cell_count;
+  const bool low = !api.snapInputPresent() && s.vbat > 0.5f && s.vbat < cutoffV;
+  _cutoffLowCount = low ? (uint8_t)(_cutoffLowCount + 1) : 0;
+  if (_cutoffLowCount < 5) return;
+
+  Serial.printf("Cut-off: battery %.2f V < %.2f V with no input, entering ship mode in 10 s\n", s.vbat, cutoffV);
+  statsLog.saveStatsFromAPI();
+  if (api.enterShipMode()) {
+    _cutoffPending = true;
+  } else {
+    Serial.println("Cut-off: charger did not accept ship mode (input present?)");
+    _cutoffLowCount = 0;
+  }
+}
 
 void ModbeeMPPT::loop() {
   // Periodically check for battery connection changes
@@ -113,95 +148,103 @@ void ModbeeMPPT::loop() {
   // Stats update interval
   static unsigned long lastStatsUpdate = 0;
   static unsigned long lastStatsSave = 0;
+  static unsigned long cutoffRequestedAt = 0;
   unsigned long currentTime = millis();
 
-  // Update API state machines (including true battery voltage)
-  if (currentTime - lastStatsUpdate >= 1000) { // 1 second interval
+  // One coherent read of the charger per second; stats, the web UI and the cut-off check use it
+  if (currentTime - lastStatsUpdate >= 1000) {
     lastStatsUpdate = currentTime;
-    api.updateStats();
+    if (_chargerOnline) {
+      api.refreshSnapshot();
+      api.updateStats();
+      checkCutoff();
+    }
   }
-  api.update();
-  
+  if (_chargerOnline) {
+    api.update();
+  }
+
   // Battery connection and charge enable logic (using configurable interval)
-  if (currentTime - lastBatteryCheck >= _batteryCheckInterval) {
+  if (_chargerOnline && currentTime - lastBatteryCheck >= _batteryCheckInterval) {
     lastBatteryCheck = currentTime;
     // Only check for battery presence if NOT actually charging
     if (!api.isCharging()) {
       _batteryPresent = api.detectBatteryConnected();
       if (_batteryPresent) {
         api.setChargeEnable(true);
-      } else {
-        //api.setChargeEnable(false);
       }
     }
     // If charging, do not toggle anything here; let charging run unless a fault is detected elsewhere
   }
-  
-  // SOC measurement optimization (using configurable interval)
-  // - Only perform complex true battery voltage measurement when charging
-  // - When not charging, getTrueBatteryVoltage() returns current VBAT directly
-  // - Reduced frequency to minimize charge interruptions
-  if (currentTime - lastSOCCheck >= _socCheckInterval) {
+
+  // SOC measurement (using configurable interval)
+  if (_chargerOnline && currentTime - lastSOCCheck >= _socCheckInterval) {
     lastSOCCheck = currentTime;
-    
     // Only update true battery voltage measurement if we are actually charging
     if (api.isCharging()) {
       api.updateTrueBatteryVoltage();
     }
-  // Update cached SOC using latest available measurements
-  _cachedSOC = api.getActualBatterySOC();
-    // If not charging, the true battery voltage will just return the current VBAT reading
+    _cachedSOC = api.getActualBatterySOC();
   }
-  
-  // Update LEDs based on current status (using configurable interval)
+
+  // Update LEDs based on current status
   if (currentTime - lastLEDUpdate >= _ledUpdateInterval) {
     lastLEDUpdate = currentTime;
     updateLEDs();
   }
 
-  // If in low-power boot (flat/missing battery at boot), do light-sleep cycles until charging
-  if (_lowPowerBootMode) {
-  // Avoid auto-starting webserver/WiFi, but do NOT override a user button enable
-    // Once charger reports charging current, exit low-power boot
-    if (api.isCharging()) {
-      // Still keep radios off unless user enables via wifi button; stay frugal
-      // Optionally can clear low-power boot when SOC rises enough
-  // Use cached SOC updated on interval to avoid repeated SOC computations
-  if (_cachedSOC > (_lowPowerSocThreshold + 3.0f)) {
-        _lowPowerBootMode = false;
-      }
-    } else {
-      // Enter light sleep for a short interval to reduce draw while BQ starts up
-      //powerSave.enterLightSleep(_lowPowerSleepMs);
-    }
+  // Low-power boot (flat/missing battery at boot): Wi-Fi stays off unless the button is pressed.
+  // Leave this mode once the battery has recovered a little.
+  if (_lowPowerBootMode && _chargerOnline && api.isCharging() && _cachedSOC > (_lowPowerSocThreshold + 3.0f)) {
+    _lowPowerBootMode = false;
   }
-  
-  // Re-apply critical settings periodically (watchdog, HIZ, ADC)
-  // This ensures the BQ25798 stays properly configured even if it resets itself
+
+  // Re-apply critical settings periodically (watchdog, HIZ, ADC); retry a charger that
+  // did not answer at start-up
   if (currentTime - lastCriticalSettingsUpdate >= _criticalSettingsUpdateInterval) {
     lastCriticalSettingsUpdate = currentTime;
-    applyCriticalSettings();
+    if (!_chargerOnline && _bq25798.begin(BQ25798_I2C_ADDRESS)) {
+      Serial.println("BQ25798 is responding again, applying settings");
+      _chargerOnline = true;
+      config.applyToMPPT(api);
+      lastConfigApply = currentTime;
+    }
+    if (_chargerOnline) {
+      applyCriticalSettings();
+    }
   }
-  
-  // Periodically re-apply config settings to BQ25798
-  if (currentTime - lastConfigApply >= _configApplyInterval) {
+
+  // Periodically re-apply config settings to BQ25798. Registers that already hold the
+  // right value are not rewritten (the driver compares before writing).
+  if (_chargerOnline && currentTime - lastConfigApply >= _configApplyInterval) {
     lastConfigApply = currentTime;
     config.applyToMPPT(api);
   }
-  
+
   // Save stats to JSON every 5 minutes
   if (currentTime - lastStatsSave >= 300000) {
     lastStatsSave = currentTime;
     statsLog.saveStatsFromAPI();
   }
-  
-  // Update web server if enabled
-  if (_webServerEnabled && _webServer) {
+
+  // Web server: handles queued WebSocket commands and broadcasts while the AP is up
+  if (_webServer) {
     _webServer->loop();
   }
 
-  // Power management
-  powerSave.loop();
+  // Power management. While a ship-mode cut-off is pending the board is about to lose
+  // power, so don't go to sleep; if the charger cleared the request (an input appeared),
+  // resume normal operation.
+  if (_cutoffPending) {
+    if (cutoffRequestedAt == 0) cutoffRequestedAt = currentTime;
+    if (currentTime - cutoffRequestedAt > 30000 && !api.getShipMode()) {
+      Serial.println("Cut-off: still running and ship mode is clear, resuming");
+      _cutoffPending = false;
+      cutoffRequestedAt = 0;
+    }
+  } else {
+    powerSave.loop();
+  }
 }
 
 void ModbeeMPPT::printStatus() {
@@ -264,7 +307,7 @@ void ModbeeMPPT::initializeLEDs(int numLeds, uint8_t brightness) {
   FastLED.addLeds<WS2812, 10, GRB>(_leds, _numLeds);
 
   // Set initial state (orange faded)
-  _leds[0] = CRGB::Orange;
+  _leds[0] = powerSave.ledsSuppressed() ? CRGB::Black : CRGB::Orange;
   _leds[0].fadeToBlackBy(_ledBrightness);
   FastLED.show();
   
@@ -276,7 +319,16 @@ void ModbeeMPPT::updateLEDs() {
   if (!_ledsInitialized || _leds == nullptr) {
     return;  // LEDs not initialized
   }
-  
+  if (!_chargerOnline) {
+    showInitializationError();
+    return;
+  }
+  if (powerSave.ledsSuppressed()) {
+    _leds[0] = CRGB::Black;
+    FastLED.show();
+    return;
+  }
+
   // Update LED based on status
   if (hasFaults()) {
     _leds[0] = CRGB::Red;  // Fault
@@ -324,30 +376,16 @@ void ModbeeMPPT::initWebServer() {
   if (!_webServer) {
     _webServer = new ModbeeMpptWebServer(*this);
     _webServer->begin();
-    // Do not auto-enable WiFi if we are in low-power boot
-    _webServerEnabled = !_lowPowerBootMode;
-    if (_webServerEnabled) {
-      Serial.println("Web server initialized and starting WiFi AP...");
-    } else {
-      Serial.println("Web server initialized but WiFi kept OFF due to low-power boot");
-    }
   }
-}
-
-void ModbeeMPPT::enableWebServer() {
-  if (!_webServer) {
-    initWebServer();
+  // Start the access point at boot, except after a flat-battery boot or a scheduled
+  // deep-sleep wake (the WIFI button still starts it in both cases)
+  if (_lowPowerBootMode) {
+    Serial.println("Web server ready; Wi-Fi kept off (low battery). Press WIFI to start it.");
+  } else if (powerSave.isQuickWake()) {
+    Serial.println("Deep-sleep check wake: Wi-Fi off");
+  } else if (!powerSave.isApActive()) {
+    powerSave.startAccessPoint();
   }
-  if (_webServer && !_webServerEnabled) {
-    _webServerEnabled = true;
-    Serial.println("Web server enabled via button press.");
-    // If WiFi was previously kept off (e.g., low-power boot), start it now
-    _webServer->startWiFi();
-  }
-}
-
-bool ModbeeMPPT::isWebServerEnabled() {
-  return _webServerEnabled;
 }
 
 void ModbeeMPPT::applyCriticalSettings() {

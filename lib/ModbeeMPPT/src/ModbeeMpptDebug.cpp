@@ -78,7 +78,7 @@ void ModbeeMpptDebug::printPowerMeasurements() {
   
   // Efficiency & Temperature
   printSubsectionHeader("Performance");
-  Serial.println(formatField("Conversion Efficiency:", String(_mppt.api.getEfficiency(), 1) + "%"));
+  Serial.println(formatField("Conversion Efficiency:", "n/a (no load-current sensor)"));
   Serial.println(formatField("Die Temperature:", String(_mppt.api.getDieTemperature(), 1) + " degC"));
   Serial.println(formatField("Battery Temperature:", String(_mppt.api.getBatteryTemperature(), 1) + " degC"));
   Serial.println(formatField("TS ADC Raw (%):", String(_mppt.api.getRawTSPercent(), 1) + "%"));

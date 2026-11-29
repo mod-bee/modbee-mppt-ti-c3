@@ -6,8 +6,8 @@
 #include <ESP32_SoftWire.h>
 #include "ModbeeMpptAPI.h"
 #include "ModbeeMpptConfig.h"
-#include "ModbeeMpptLog.h" // Include for ModbeeMpptLog
-#include "ModbeeMpptPowerSave.h" // Include for ModbeeMpptPowerSave
+#include "ModbeeMpptLog.h"
+#include "ModbeeMpptPowerSave.h"
 
 // Forward declaration to avoid circular dependency
 class ModbeeMpptWebServer;
@@ -21,12 +21,12 @@ public:
   ModbeeMPPT();
   bool begin(const char* configFile = nullptr);  // Optional custom config file
   void loop();
-  
+
   // LED management functions
   void initializeLEDs(int numLeds = 1, uint8_t brightness = 250);
   void updateLEDs();
   void showInitializationError();  // Show red blinking for init failure
-  
+
   // Status and monitoring functions
   void printStatus();                 // Complete comprehensive status
   void printQuickStatus();           // Essential status only
@@ -35,27 +35,31 @@ public:
   void printFaults();               // Fault status and diagnostics
   void printRegisterDebug();        // Raw register values and decoding
   void printComprehensiveBatteryStatus(); // Comprehensive battery voltage and SOC info
-  
-  // Battery detection and management
-  void enableChargingIfBatteryPresent(); // Check for battery and enable charging if found
-  
+
   // Configuration management
   bool saveConfig() { return config.saveConfig(); }
   bool loadConfig() { return config.loadConfig(); }
   bool resetConfig() { return config.resetToDefaults(); }
-  
+
+  // Push loop intervals, power-save and temperature settings from config into the
+  // running modules. Call after any change to config.data.
+  void applyRuntimeConfig();
+
   // Critical settings management
   void setCriticalSettingsUpdateInterval(unsigned long intervalMs) { _criticalSettingsUpdateInterval = intervalMs; }
   unsigned long getCriticalSettingsUpdateInterval() const { return _criticalSettingsUpdateInterval; }
   void applyCriticalSettingsNow() { applyCriticalSettings(); }  // Force immediate update
-  
-  // Web server management
+
+  // Web server management. The access point itself is switched by powerSave.
   void initWebServer();
-  void enableWebServer();
-  bool isWebServerEnabled();
+  bool isWebServerEnabled() { return powerSave.isApActive(); }
   // Low-power boot state
   bool isLowPowerBoot() const { return _lowPowerBootMode; }
-  
+  bool isChargerOnline() const { return _chargerOnline; }
+
+  // Low-voltage cut-off status
+  bool isCutoffPending() const { return _cutoffPending; }
+
   bool hasFaults();
   String getChargeStateString();
 
@@ -78,8 +82,8 @@ private:
   SoftWire _i2c;
 
   bool _batteryPresent; // Tracks battery presence, private member
+  bool _chargerOnline;  // BQ25798 answered on I2C at start-up
 
-  bool _webServerEnabled;
   // Configuration intervals (loaded from config)
   unsigned long _batteryCheckInterval;
   unsigned long _socCheckInterval;
@@ -89,8 +93,12 @@ private:
   // Low-power boot controls
   bool _lowPowerBootMode;
   float _lowPowerSocThreshold = 5.0f;   // % SOC considered "flat" at boot
-  uint32_t _lowPowerSleepMs = 30000;    // Light sleep interval during recovery
-  
+
+  // Low-voltage cut-off
+  uint8_t _cutoffLowCount = 0;
+  bool _cutoffPending = false;
+  void checkCutoff();
+
   // Helper functions
   void applyCriticalSettings();  // Re-apply watchdog, HIZ, ADC settings (not user-configurable)
 };
