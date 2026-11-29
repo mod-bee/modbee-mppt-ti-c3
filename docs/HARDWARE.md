@@ -185,7 +185,7 @@ The ESP32-C3 has one hardware I2C controller. It is kept free for the Grove port
 
 - **Transceiver.** U2 is an automatic-direction RS485 transceiver connected to UART0 (GPIO20 = RO, GPIO21 = DI), with 10 kΩ pull-ups on RO and DI. RE and DE are tied to 3.3 V; no GPIO is used for direction control.
 - **Failsafe bias.** A 1 kΩ pull-up on A and a 1 kΩ pull-down on B.
-- **Termination.** A 120 Ω resistor (R15) is connected by solder bridge JP1. **Cut JP1** to remove it on nodes that are not at either end of the bus.
+- **Termination.** A 120 Ω resistor (R15) is connected across A/B by solder jumper JP1. **Boards ship with JP1 open** (no termination). Bridge JP1 only on the two nodes at the ends of the bus. With JP1 bridged, about 1.6 mA flows from 3.3 V through the bias resistors and R15 (1 kΩ + 120 Ω + 1 kΩ) at all times, including while the ESP32-C3 sleeps.
 - **Connector.** J6: A+, B-, GND-.
 
 The firmware does not yet implement Modbus or any other RS485 protocol (see the [README](../README.md#firmware-status)).
@@ -198,9 +198,10 @@ The Grove VCC pin (3.3V_I2C) is **not** connected by default. Bridge **JP3 ("3.3
 
 ## Battery temperature (NTC)
 
-- **Thermistor.** Connect a 10 kΩ NTC (103AT type) to the TS terminal (J11).
+- **Shipping default.** Boards ship with **JP2 ("NTC BYPASS") bridged** and no thermistor. R29 (10 kΩ) stands in for the NTC, so charging is allowed and no battery temperature is reported.
+- **Thermistor.** To use one, open JP2, connect a 10 kΩ NTC (103AT type, B = 3435 K) to the TS terminal (J11), then untick **Battery temperature sensor: Not fitted** on the settings page. Do not fit an NTC with JP2 still bridged: R29 would be in parallel with it, and both the charger's temperature window and the reported temperature would be wrong.
 - **Bias network.** TS is biased from REGN by R27 (5.1 kΩ) and R28 (30 kΩ), close to TI's reference values (5.24 kΩ / 30.31 kΩ). The BQ25798 then applies its JEITA temperature window: by default it suspends charging below 0 °C and above 60 °C, and reduces charge current or voltage between those limits.
-- **No thermistor.** Bridge **JP2 ("NTC BYPASS")** to fit a fixed 10 kΩ (R29) in place of the thermistor. Otherwise TS sits outside the VT1-VT5 window and the BQ25798 suspends charging.
+- **No thermistor and JP2 open.** TS sits outside the VT1-VT5 window and the BQ25798 suspends charging. Bridge JP2 again if the NTC is removed.
 
 ## LEDs, buttons and jumpers
 
@@ -208,12 +209,12 @@ The Grove VCC pin (3.3V_I2C) is **not** connected by default. Bridge **JP3 ("3.3
 |------|-----------|----------|
 | D3 WS2812B RGB LED | SYS | Firmware status (see below) |
 | D6 green LED | CHG | BQ25798 STAT: on while charging, off when charge is done or disabled, blinks at 1 Hz on a charger fault |
-| SW3 | WIFI | Short press: turn on the Wi-Fi access point |
+| SW3 | WIFI | Short press: turn on the Wi-Fi access point for 5 minutes; also wakes the ESP32-C3 from light and deep sleep (GPIO0, active high) |
 | SW1 | RESET | Resets the ESP32-C3 (CHIP_EN) |
 | SW2 | BOOT | Hold while pressing RESET to enter the ROM bootloader |
-| SW4 | QON | BQ25798 QON: wakes the charger from ship mode |
-| JP1 | (RS485 area) | 120 Ω RS485 termination, closed by default; cut to disable |
-| JP2 | NTC BYPASS | Fixed 10 kΩ in place of the battery NTC |
+| SW4 | QON | BQ25798 QON: hold for about 1 s to wake the charger from ship mode (for example after a low-voltage cut-off) |
+| JP1 | (RS485 area) | 120 Ω RS485 termination; open by default, bridge on end-of-bus nodes |
+| JP2 | NTC BYPASS | Fixed 10 kΩ in place of the battery NTC; bridged by default, open it to use an NTC |
 | JP3 | 3.3V>I2C | Connect 3.3 V to the Grove VCC pins |
 
 SYS LED colours set by the firmware:
@@ -222,9 +223,11 @@ SYS LED colours set by the firmware:
 |--------|---------|
 | Orange | Starting up |
 | Red | Charger fault reported by the BQ25798 |
+| Red, blinking | BQ25798 not responding on I2C |
 | Yellow | Charging |
 | Green | Charge complete |
 | Blue | Idle (not charging) |
+| Off | ESP32-C3 asleep, or a deep-sleep battery check (power save) |
 
 ## Schematic revisions
 

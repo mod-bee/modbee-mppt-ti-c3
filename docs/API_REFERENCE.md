@@ -6,15 +6,27 @@ Reference for `ModbeeMpptAPI` (`lib/ModbeeMPPT/src/ModbeeMpptAPI.h`), the unit-b
 
 ## Quick Method Reference
 
+### Snapshot (what the firmware and web interface use)
+| Method | Returns | Description |
+|--------|---------|-------------|
+| `refreshSnapshot()` | bool | Read every ADC and status register once; false on an I2C error. `modbeeMPPT.loop()` calls it every second |
+| `snapshot()` | `const modbee_snapshot_t&` | Last snapshot: `vbus`, `ibus`, `vac1`, `vac2`, `vbat`, `ibat`, `vsys`, `tsPercent`, `tdie`, raw status/fault bytes, `valid`, `timestampMs` |
+| `snapVbusPower()`, `snapBatteryPower()` | `modbee_power_data_t` | From the snapshot, no I2C traffic |
+| `snapSystemPowerEstimate()` | `modbee_power_data_t` | Load power by power balance (estimate) |
+| `snapVAC1Power()`, `snapVAC2Power()` | `modbee_power_data_t` | IBUS shown on the active input only (EN_ACDRV1/2) |
+| `snapBatteryTemperature()` | float | °C, or NAN when the NTC is bypassed or out of range |
+| `snapInputPresent()`, `snapIsCharging()` | bool | From the status bits |
+| `getI2CErrorCount()` | uint32_t | Failed I2C transfers since start-up |
+
 ### Power & Energy
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `updateStats()` | void | Update peak power and total energy statistics |
+| `updateStats()` | void | Update peak power and total energy statistics from the snapshot |
 | `getVbusPower()` | `modbee_power_data_t` | Solar input power (voltage × current) |
 | `getBatteryPower()` | `modbee_power_data_t` | Battery power (positive=charge, negative=discharge) |
-| `getSystemPower()` | `modbee_power_data_t` | System rail power from power balance equation |
-| `getVAC1Power()` | `modbee_power_data_t` | VAC1 input power |
-| `getVAC2Power()` | `modbee_power_data_t` | VAC2 input power |
+| `getSystemPower()` | `modbee_power_data_t` | System rail power, **estimated** by power balance (converter losses count as load) |
+| `getVAC1Power()` | `modbee_power_data_t` | VAC1 input power (current is IBUS when ACFET1 is the active path, else 0) |
+| `getVAC2Power()` | `modbee_power_data_t` | VAC2 input power (current is IBUS when ACFET2 is the active path, else 0) |
 | `getEfficiency()` | float | System efficiency (%) |
 
 ### Voltage & Current
@@ -33,7 +45,9 @@ Reference for `ModbeeMpptAPI` (`lib/ModbeeMPPT/src/ModbeeMpptAPI.h`), the unit-b
 | Method | Parameters | Returns | Description |
 |--------|-----------|---------|-------------|
 | `getBatteryChargePercent()` | - | float | Battery SOC (0-100%) |
-| `getBatteryTemperature()` | - | float | Battery temperature (°C) |
+| `getBatteryTemperature()` | - | float | Battery temperature (°C) from the board's TS divider and a 10k B3435 NTC; NAN when `setNtcBypass(true)` (JP2 bridged) or out of range |
+| `setNtcBypass()` | bool | void | Tell the API that JP2 is bridged (set from `config.data.ntc_bypass`) |
+| `adcSleep()` / `adcWake()` | - | bool | ADC off for sleep / one fresh one-shot conversion then continuous |
 | `getRawTSPercent()` | - | float | Raw TS ADC reading (0-100%) |
 | `updateTrueBatteryVoltage()` | - | void | Start true voltage measurement |
 | `getTrueBatteryVoltage()` | - | float | True battery voltage (no-load) |
@@ -131,10 +145,10 @@ Reference for `ModbeeMpptAPI` (`lib/ModbeeMPPT/src/ModbeeMpptAPI.h`), the unit-b
 | `getHIZMode()` | - | bool | Check if HIZ enabled |
 | `setBackupMode()` | enable | bool | Enable backup mode |
 | `getBackupMode()` | - | bool | Check if backup enabled |
-| `setShippingMode()` | enable | bool | Enter ship mode (battery disconnected until QON or input) |
+| `setShippingMode()` | enable | bool | Enter ship mode (sets SFET_PRESENT first, 10 s delay; whole board off until QON or an input). Ignored by the charger while an input is present |
 | `getShipMode()` | - | bool | Check if in ship mode |
 | `getDieTemperature()` | - | float | Get BQ25798 die temp (°C) |
-| `detectBatteryConnected()` | - | bool | Detect battery connection |
+| `detectBatteryConnected()` | - | bool | True when VBAT reads within 2.5-18.8 V (no register writes) |
 | `setBatteryDischargeSenseEnable()` | enable | bool | Enable discharge sensing |
 | `getBatteryDischargeSenseEnable()` | - | bool | Check if sensing enabled |
 | `setICOEnable()` | enable | bool | Enable input current optimizer |
@@ -197,9 +211,12 @@ cfg.battery_cell_count = 4;
 cfg.charge_voltage = 14.4f;   // 3.6 V/cell
 cfg.charge_current = 2.0f;
 
-if (modbeeMPPT.config.validateConfig()) {
-  modbeeMPPT.config.saveConfig();
+modbeeMPPT.config.normalize();                 // round to register steps
+if (modbeeMPPT.config.validateConfig() && modbeeMPPT.config.saveConfig()) {
   modbeeMPPT.config.applyToMPPT(modbeeMPPT.api);
+  modbeeMPPT.applyRuntimeConfig();              // intervals, power save, NTC bypass
+} else {
+  Serial.println(modbeeMPPT.config.lastError());
 }
 ```
 

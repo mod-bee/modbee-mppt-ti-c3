@@ -30,3 +30,6 @@ desktop.ini
 *.kicad_prl
 ~*.lck
 fp-info-cache
+
+# Vendor datasheets (link to the vendor instead of redistributing)
+/docs/bq25798.pdf
