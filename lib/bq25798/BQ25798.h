@@ -572,6 +572,15 @@ public:
   float getADCVAC2();
   
   // Debug functions for register access
+  /*!
+   * @brief Number of failed I2C transfers since start-up
+   */
+  uint32_t getI2CErrorCount() const { return _i2c_errors; }
+  /*!
+   * @brief True when the most recent I2C transfer succeeded
+   */
+  bool lastTransferOk() const { return _last_transfer_ok; }
+
   bool readRegisterDirect(uint8_t reg, uint8_t *value);
 
   // Status and Fault functions
@@ -594,6 +603,12 @@ public:
 private:
   TwoWire *_wire;
   SoftWire *_softWire;
+  uint32_t _i2c_errors = 0;
+  bool _last_transfer_ok = true;
+  void noteTransfer(bool ok) {
+    _last_transfer_ok = ok;
+    if (!ok) _i2c_errors++;
+  }
   uint8_t _i2c_addr;
   bool _use_soft_i2c;
 

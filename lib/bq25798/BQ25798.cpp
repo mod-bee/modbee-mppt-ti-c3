@@ -59,14 +59,15 @@ bool BQ25798::begin(uint8_t i2c_addr) {
     _wire->begin();
   }
 
+  // REG48 Part Information: bits 5:3 PN = 011b for the BQ25798 (datasheet Table 7-70)
   uint8_t part_info;
   if (!readRegister(BQ25798_REG_PART_INFORMATION, &part_info)) {
-    //return false;
+    BQ25798_DEBUGLN("BQ25798: no I2C response");
+    return false;
   }
-  
-  // Verify part number (bits 6-3 should be 0111b = 7h for BQ25798)
-  if ((part_info & 0x78) >> 3 != 0x07) {
-    //return false;
+  if (((part_info >> 3) & 0x07) != 0x03) {
+    BQ25798_DEBUGLN("BQ25798: unexpected part number");
+    return false;
   }
 
   // Don't reset during initialization to avoid disrupting existing settings
@@ -99,7 +100,7 @@ bool BQ25798::setMinSystemV(float voltage) {
   }
   
   // Convert voltage to register value: (voltage - 2.5V) / 0.25V
-  uint8_t reg_value = (uint8_t)((voltage - 2.5f) / 0.25f);
+  uint8_t reg_value = (uint8_t)lroundf((voltage - 2.5f) / 0.25f);
   
   // Clamp to 6-bit range (0-63)
   if (reg_value > 63) {
@@ -132,7 +133,7 @@ bool BQ25798::setChargeLimitV(float voltage) {
   }
   
   // Convert voltage to register value: voltage / 0.01V
-  uint16_t reg_value = (uint16_t)(voltage / 0.01f);
+  uint16_t reg_value = (uint16_t)lroundf(voltage / 0.01f);
   
   // Clamp to 11-bit range (0-2047)
   if (reg_value > 2047) {
@@ -165,7 +166,7 @@ bool BQ25798::setChargeLimitA(float current) {
   }
   
   // Convert current to register value: current / 0.01A
-  uint16_t reg_value = (uint16_t)(current / 0.01f);
+  uint16_t reg_value = (uint16_t)lroundf(current / 0.01f);
   
   // Clamp to 9-bit range (0-511)
   if (reg_value > 511) {
@@ -198,7 +199,7 @@ bool BQ25798::setInputLimitV(float voltage) {
   }
   
   // Convert voltage to register value: voltage / 0.1V
-  uint8_t reg_value = (uint8_t)(voltage / 0.1f);
+  uint8_t reg_value = (uint8_t)lroundf(voltage / 0.1f);
   
   return writeRegister(BQ25798_REG_INPUT_VOLTAGE_LIMIT, reg_value);
 }
@@ -226,7 +227,7 @@ bool BQ25798::setInputLimitA(float current) {
   }
   
   // Convert current to register value: current / 0.01A
-  uint16_t reg_value = (uint16_t)(current / 0.01f);
+  uint16_t reg_value = (uint16_t)lroundf(current / 0.01f);
   
   // Clamp to 9-bit range (0-511)
   if (reg_value > 511) {
@@ -283,7 +284,7 @@ bool BQ25798::setPrechargeLimitA(float current) {
   }
   
   // Convert current to register value: current / 0.04A
-  uint8_t reg_value = (uint8_t)(current / 0.04f);
+  uint8_t reg_value = (uint8_t)lroundf(current / 0.04f);
   
   // Clamp to 6-bit range (0-63)
   if (reg_value > 63) {
@@ -336,7 +337,7 @@ bool BQ25798::setTerminationA(float current) {
   }
   
   // Convert current to register value: current / 0.04A
-  uint8_t reg_value = (uint8_t)(current / 0.04f);
+  uint8_t reg_value = (uint8_t)lroundf(current / 0.04f);
   
   // Clamp to 5-bit range (0-31)
   if (reg_value > 31) {
@@ -417,7 +418,7 @@ bool BQ25798::setRechargeThreshOffsetV(float voltage) {
   }
   
   // Convert voltage to register value: (voltage - 0.05V) / 0.05V
-  uint8_t reg_value = (uint8_t)((voltage - 0.05f) / 0.05f);
+  uint8_t reg_value = (uint8_t)lroundf((voltage - 0.05f) / 0.05f);
   
   // Clamp to 4-bit range (0-15)
   if (reg_value > 15) {
@@ -450,7 +451,7 @@ bool BQ25798::setOTGV(float voltage) {
   }
   
   // Convert voltage to register value: (voltage - 2.8V) / 0.01V
-  uint16_t reg_value = (uint16_t)((voltage - 2.8f) / 0.01f);
+  uint16_t reg_value = (uint16_t)lroundf((voltage - 2.8f) / 0.01f);
   
   // Clamp to 11-bit range (0-2047)
   if (reg_value > 2047) {
@@ -507,7 +508,7 @@ bool BQ25798::setOTGLimitA(float current) {
   }
   
   // Convert current to register value: current / 0.04A
-  uint8_t reg_value = (uint8_t)(current / 0.04f);
+  uint8_t reg_value = (uint8_t)lroundf(current / 0.04f);
   
   // Clamp to 7-bit range (0-127)
   if (reg_value > 127) {
@@ -1017,7 +1018,7 @@ bool BQ25798::getShipFET10sDelay() {
   uint8_t reg_value;
   readRegisterBits(BQ25798_REG_CHARGER_CONTROL_2, &reg_value, 1, 0);
   
-  return reg_value == 1;
+  return reg_value == 0;
 }
 
 /*!
@@ -1026,7 +1027,7 @@ bool BQ25798::getShipFET10sDelay() {
  * @return True if successful
  */
 bool BQ25798::setShipFET10sDelay(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_2, enable ? 1 : 0, 1, 0);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_2, enable ? 0 : 1, 1, 0);
 }
 
 /*!
@@ -1037,7 +1038,7 @@ bool BQ25798::getACenable() {
   uint8_t reg_value;
   readRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, &reg_value, 1, 7);
   
-  return reg_value == 1;
+  return reg_value == 0;
 }
 
 /*!
@@ -1046,7 +1047,7 @@ bool BQ25798::getACenable() {
  * @return True if successful
  */
 bool BQ25798::setACenable(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 1 : 0, 1, 7);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 0 : 1, 1, 7);
 }
 
 /*!
@@ -1077,7 +1078,7 @@ bool BQ25798::getOTGPFM() {
   uint8_t reg_value;
   readRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, &reg_value, 1, 5);
   
-  return reg_value == 1;
+  return reg_value == 0;
 }
 
 /*!
@@ -1086,7 +1087,7 @@ bool BQ25798::getOTGPFM() {
  * @return True if successful
  */
 bool BQ25798::setOTGPFM(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 1 : 0, 1, 5);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 0 : 1, 1, 5);
 }
 
 /*!
@@ -1097,7 +1098,7 @@ bool BQ25798::getForwardPFM() {
   uint8_t reg_value;
   readRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, &reg_value, 1, 4);
   
-  return reg_value == 1;
+  return reg_value == 0;
 }
 
 /*!
@@ -1106,7 +1107,7 @@ bool BQ25798::getForwardPFM() {
  * @return True if successful
  */
 bool BQ25798::setForwardPFM(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 1 : 0, 1, 4);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 0 : 1, 1, 4);
 }
 
 /*!
@@ -1141,7 +1142,7 @@ bool BQ25798::getBATFETLDOprecharge() {
   uint8_t reg_value;
   readRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, &reg_value, 1, 2);
   
-  return reg_value == 1;
+  return reg_value == 0;
 }
 
 /*!
@@ -1150,7 +1151,7 @@ bool BQ25798::getBATFETLDOprecharge() {
  * @return True if successful
  */
 bool BQ25798::setBATFETLDOprecharge(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 1 : 0, 1, 2);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 0 : 1, 1, 2);
 }
 
 /*!
@@ -1161,7 +1162,7 @@ bool BQ25798::getOTGOOA() {
   uint8_t reg_value;
   readRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, &reg_value, 1, 1);
   
-  return reg_value == 1;
+  return reg_value == 0;
 }
 
 /*!
@@ -1170,7 +1171,7 @@ bool BQ25798::getOTGOOA() {
  * @return True if successful
  */
 bool BQ25798::setOTGOOA(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 1 : 0, 1, 1);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 0 : 1, 1, 1);
 }
 
 /*!
@@ -1181,7 +1182,7 @@ bool BQ25798::getForwardOOA() {
   uint8_t reg_value;
   readRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, &reg_value, 1, 0);
   
-  return reg_value == 1;
+  return reg_value == 0;
 }
 
 /*!
@@ -1190,7 +1191,7 @@ bool BQ25798::getForwardOOA() {
  * @return True if successful
  */
 bool BQ25798::setForwardOOA(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 1 : 0, 1, 0);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_3, enable ? 0 : 1, 1, 0);
 }
 
 /*!
@@ -1265,7 +1266,7 @@ bool BQ25798::getStatPinEnable() {
   uint8_t reg_value;
   readRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, &reg_value, 1, 4);
   
-  return reg_value == 1;
+  return reg_value == 0;
 }
 
 /*!
@@ -1274,7 +1275,7 @@ bool BQ25798::getStatPinEnable() {
  * @return True if successful
  */
 bool BQ25798::setStatPinEnable(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, enable ? 1 : 0, 1, 4);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, enable ? 0 : 1, 1, 4);
 }
 
 /*!
@@ -1285,7 +1286,7 @@ bool BQ25798::getVSYSshortProtect() {
   uint8_t reg_value;
   readRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, &reg_value, 1, 3);
   
-  return reg_value == 1;
+  return reg_value == 0;
 }
 
 /*!
@@ -1294,7 +1295,7 @@ bool BQ25798::getVSYSshortProtect() {
  * @return True if successful
  */
 bool BQ25798::setVSYSshortProtect(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, enable ? 1 : 0, 1, 3);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, enable ? 0 : 1, 1, 3);
 }
 
 /*!
@@ -1305,7 +1306,7 @@ bool BQ25798::getVOTG_UVPProtect() {
   uint8_t reg_value;
   readRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, &reg_value, 1, 2);
   
-  return reg_value == 1;
+  return reg_value == 0;
 }
 
 /*!
@@ -1314,7 +1315,7 @@ bool BQ25798::getVOTG_UVPProtect() {
  * @return True if successful
  */
 bool BQ25798::setVOTG_UVPProtect(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, enable ? 1 : 0, 1, 2);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, enable ? 0 : 1, 1, 2);
 }
 
 /*!
@@ -1323,7 +1324,7 @@ bool BQ25798::setVOTG_UVPProtect(bool enable) {
  */
 bool BQ25798::getIBUS_OCPenable() {
   uint8_t reg_value;
-  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, &reg_value, 1, 1);
+  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, &reg_value, 1, 0);
   
   return reg_value == 1;
 }
@@ -1334,7 +1335,7 @@ bool BQ25798::getIBUS_OCPenable() {
  * @return True if successful
  */
 bool BQ25798::setIBUS_OCPenable(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, enable ? 1 : 0, 1, 1);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, enable ? 1 : 0, 1, 0);
 }
 
 /*!
@@ -1343,7 +1344,7 @@ bool BQ25798::setIBUS_OCPenable(bool enable) {
  */
 bool BQ25798::getVINDPMdetection() {
   uint8_t reg_value;
-  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, &reg_value, 1, 0);
+  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, &reg_value, 1, 1);
   
   return reg_value == 1;
 }
@@ -1354,7 +1355,7 @@ bool BQ25798::getVINDPMdetection() {
  * @return True if successful
  */
 bool BQ25798::setVINDPMdetection(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, enable ? 1 : 0, 1, 0);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_4, enable ? 1 : 0, 1, 1);
 }
 
 /*!
@@ -1403,7 +1404,7 @@ bool BQ25798::setBatDischargeSenseEnable(bool enable) {
  */
 bq25798_ibat_reg_t BQ25798::getBatDischargeA() {
   uint8_t reg_value;
-  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, &reg_value, 2, 4);
+  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, &reg_value, 2, 3);
   
   return (bq25798_ibat_reg_t)reg_value;
 }
@@ -1418,7 +1419,7 @@ bool BQ25798::setBatDischargeA(bq25798_ibat_reg_t current) {
     return false;
   }
   
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, (uint8_t)current, 2, 4);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, (uint8_t)current, 2, 3);
 }
 
 /*!
@@ -1427,7 +1428,7 @@ bool BQ25798::setBatDischargeA(bq25798_ibat_reg_t current) {
  */
 bool BQ25798::getIINDPMenable() {
   uint8_t reg_value;
-  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, &reg_value, 1, 3);
+  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, &reg_value, 1, 2);
   
   return reg_value == 1;
 }
@@ -1438,7 +1439,7 @@ bool BQ25798::getIINDPMenable() {
  * @return True if successful
  */
 bool BQ25798::setIINDPMenable(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, enable ? 1 : 0, 1, 3);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, enable ? 1 : 0, 1, 2);
 }
 
 /*!
@@ -1447,7 +1448,7 @@ bool BQ25798::setIINDPMenable(bool enable) {
  */
 bool BQ25798::getExtILIMpin() {
   uint8_t reg_value;
-  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, &reg_value, 1, 2);
+  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, &reg_value, 1, 1);
   
   return reg_value == 1;
 }
@@ -1458,7 +1459,7 @@ bool BQ25798::getExtILIMpin() {
  * @return True if successful
  */
 bool BQ25798::setExtILIMpin(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, enable ? 1 : 0, 1, 2);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, enable ? 1 : 0, 1, 1);
 }
 
 /*!
@@ -1467,7 +1468,7 @@ bool BQ25798::setExtILIMpin(bool enable) {
  */
 bool BQ25798::getBatDischargeOCPenable() {
   uint8_t reg_value;
-  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, &reg_value, 1, 1);
+  readRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, &reg_value, 1, 0);
   
   return reg_value == 1;
 }
@@ -1478,7 +1479,7 @@ bool BQ25798::getBatDischargeOCPenable() {
  * @return True if successful
  */
 bool BQ25798::setBatDischargeOCPenable(bool enable) {
-  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, enable ? 1 : 0, 1, 1);
+  return writeRegisterBits(BQ25798_REG_CHARGER_CONTROL_5, enable ? 1 : 0, 1, 0);
 }
 
 /*!
@@ -1627,7 +1628,7 @@ bool BQ25798::setThermShutdownThresh(bq25798_tshut_t threshold) {
  */
 bool BQ25798::getVBUSpulldown() {
   uint8_t reg_value;
-  readRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, &reg_value, 1, 2);
+  readRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, &reg_value, 1, 3);
   
   return reg_value == 1;
 }
@@ -1638,7 +1639,7 @@ bool BQ25798::getVBUSpulldown() {
  * @return True if successful
  */
 bool BQ25798::setVBUSpulldown(bool enable) {
-  return writeRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, enable ? 1 : 0, 1, 2);
+  return writeRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, enable ? 1 : 0, 1, 3);
 }
 
 /*!
@@ -1647,7 +1648,7 @@ bool BQ25798::setVBUSpulldown(bool enable) {
  */
 bool BQ25798::getVAC1pulldown() {
   uint8_t reg_value;
-  readRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, &reg_value, 1, 1);
+  readRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, &reg_value, 1, 2);
   
   return reg_value == 1;
 }
@@ -1658,7 +1659,7 @@ bool BQ25798::getVAC1pulldown() {
  * @return True if successful
  */
 bool BQ25798::setVAC1pulldown(bool enable) {
-  return writeRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, enable ? 1 : 0, 1, 1);
+  return writeRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, enable ? 1 : 0, 1, 2);
 }
 
 /*!
@@ -1667,7 +1668,7 @@ bool BQ25798::setVAC1pulldown(bool enable) {
  */
 bool BQ25798::getVAC2pulldown() {
   uint8_t reg_value;
-  readRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, &reg_value, 1, 0);
+  readRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, &reg_value, 1, 1);
   
   return reg_value == 1;
 }
@@ -1678,7 +1679,7 @@ bool BQ25798::getVAC2pulldown() {
  * @return True if successful
  */
 bool BQ25798::setVAC2pulldown(bool enable) {
-  return writeRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, enable ? 1 : 0, 1, 0);
+  return writeRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, enable ? 1 : 0, 1, 1);
 }
 
 /*!
@@ -1687,7 +1688,7 @@ bool BQ25798::setVAC2pulldown(bool enable) {
  */
 bool BQ25798::getBackupACFET1on() {
   uint8_t reg_value;
-  readRegisterBits(BQ25798_REG_DPDM_DRIVER, &reg_value, 1, 7);
+  readRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, &reg_value, 1, 0);
   
   return reg_value == 1;
 }
@@ -1698,7 +1699,7 @@ bool BQ25798::getBackupACFET1on() {
  * @return True if successful
  */
 bool BQ25798::setBackupACFET1on(bool enable) {
-  return writeRegisterBits(BQ25798_REG_DPDM_DRIVER, enable ? 1 : 0, 1, 7);
+  return writeRegisterBits(BQ25798_REG_TEMPERATURE_CONTROL, enable ? 1 : 0, 1, 0);
 }
 
 /*!
@@ -1750,7 +1751,7 @@ bool BQ25798::configureADC(bq25798_adc_res_t res, bq25798_adc_avg_t avg, bq25798
   adc_control |= (1 << 7);        // ADC_EN = 1 (enable)
   adc_control |= (rate << 6);     // ADC_RATE (bit 6)
   adc_control |= (res << 4);      // ADC_SAMPLE_1:0 (bits 5-4)
-  adc_control |= (avg << 3);      // ADC_AVG (bit 3)
+  adc_control |= ((avg ? 1 : 0) << 3); // ADC_AVG (bit 3, single bit: 0 = single, 1 = running average)
   adc_control |= (0 << 2);        // ADC_AVG_INIT = 0 (use existing)
   // Bits 1-0 remain 0 (reserved)
   
@@ -1862,7 +1863,7 @@ float BQ25798::getADCTS() {
   uint16_t value;
   readRegister16(BQ25798_REG_TS_ADC, &value);
   // According to datasheet: 1 LSB = 0.1% for TS
-  return (value & 0x7FFF) * 0.1f; // 0.1% per LSB
+  return (value & 0x7FFF) * (100.0f / 1024.0f); // 0.0976563% per LSB (datasheet REG3F)
 }
 
 float BQ25798::getADCTDIE() {
@@ -1892,28 +1893,23 @@ float BQ25798::getADCVAC2() {
  */
 
 bool BQ25798::readRegister(uint8_t reg, uint8_t *value) {
+  *value = 0;  // never hand back an uninitialised value if the bus fails
+  bool ok;
   if (_use_soft_i2c) {
     _softWire->beginTransmission(_i2c_addr);
     _softWire->write(reg);
-    if (_softWire->endTransmission() != 0) {
-      return false;
-    }
-    if (_softWire->requestFrom(_i2c_addr, (uint8_t)1) != 1) {
-      return false;
-    }
-    *value = _softWire->read();
+    ok = (_softWire->endTransmission() == 0) &&
+         (_softWire->requestFrom(_i2c_addr, (uint8_t)1) == 1);
+    if (ok) *value = _softWire->read();
   } else {
     _wire->beginTransmission(_i2c_addr);
     _wire->write(reg);
-    if (_wire->endTransmission() != 0) {
-      return false;
-    }
-    if (_wire->requestFrom(_i2c_addr, (uint8_t)1) != 1) {
-      return false;
-    }
-    *value = _wire->read();
+    ok = (_wire->endTransmission() == 0) &&
+         (_wire->requestFrom(_i2c_addr, (uint8_t)1) == 1);
+    if (ok) *value = _wire->read();
   }
-  return true;
+  noteTransfer(ok);
+  return ok;
 }
 
 /*!
@@ -1923,17 +1919,20 @@ bool BQ25798::readRegister(uint8_t reg, uint8_t *value) {
  * @return True if successful
  */
 bool BQ25798::writeRegister(uint8_t reg, uint8_t value) {
+  bool ok;
   if (_use_soft_i2c) {
     _softWire->beginTransmission(_i2c_addr);
     _softWire->write(reg);
     _softWire->write(value);
-    return _softWire->endTransmission() == 0;
+    ok = _softWire->endTransmission() == 0;
   } else {
     _wire->beginTransmission(_i2c_addr);
     _wire->write(reg);
     _wire->write(value);
-    return _wire->endTransmission() == 0;
+    ok = _wire->endTransmission() == 0;
   }
+  noteTransfer(ok);
+  return ok;
 }
 
 /*!
@@ -1943,32 +1942,31 @@ bool BQ25798::writeRegister(uint8_t reg, uint8_t value) {
  * @return True if successful
  */
 bool BQ25798::readRegister16(uint8_t reg, uint16_t *value) {
-  uint8_t lsb, msb;
+  *value = 0;  // never hand back an uninitialised value if the bus fails
+  uint8_t msb = 0, lsb = 0;
+  bool ok;
   if (_use_soft_i2c) {
     _softWire->beginTransmission(_i2c_addr);
     _softWire->write(reg);
-    if (_softWire->endTransmission() != 0) {
-      return false;
+    ok = (_softWire->endTransmission() == 0) &&
+         (_softWire->requestFrom(_i2c_addr, (uint8_t)2) == 2);
+    if (ok) {
+      msb = _softWire->read();  // First byte is MSB (register at the lower address)
+      lsb = _softWire->read();
     }
-    if (_softWire->requestFrom(_i2c_addr, (uint8_t)2) != 2) {
-      return false;
-    }
-    msb = _softWire->read();  // First byte is MSB (standard I2C big-endian)
-    lsb = _softWire->read();  // Second byte is LSB
   } else {
     _wire->beginTransmission(_i2c_addr);
     _wire->write(reg);
-    if (_wire->endTransmission() != 0) {
-      return false;
+    ok = (_wire->endTransmission() == 0) &&
+         (_wire->requestFrom(_i2c_addr, (uint8_t)2) == 2);
+    if (ok) {
+      msb = _wire->read();
+      lsb = _wire->read();
     }
-    if (_wire->requestFrom(_i2c_addr, (uint8_t)2) != 2) {
-      return false;
-    }
-    msb = _wire->read();  // First byte is MSB (standard I2C big-endian)
-    lsb = _wire->read();  // Second byte is LSB
   }
-  *value = (uint16_t)msb << 8 | lsb;  // MSB << 8 | LSB
-  return true;
+  if (ok) *value = ((uint16_t)msb << 8) | lsb;
+  noteTransfer(ok);
+  return ok;
 }
 
 /*!
@@ -1978,23 +1976,27 @@ bool BQ25798::readRegister16(uint8_t reg, uint16_t *value) {
  * @return True if successful
  */
 bool BQ25798::writeRegister16(uint8_t reg, uint16_t value) {
+  bool ok;
   if (_use_soft_i2c) {
     _softWire->beginTransmission(_i2c_addr);
     _softWire->write(reg);
     _softWire->write(value >> 8);    // MSB first (big-endian)
     _softWire->write(value & 0xFF);  // LSB second
-    return _softWire->endTransmission() == 0;
+    ok = _softWire->endTransmission() == 0;
   } else {
     _wire->beginTransmission(_i2c_addr);
     _wire->write(reg);
     _wire->write(value >> 8);    // MSB first (big-endian)
     _wire->write(value & 0xFF);  // LSB second
-    return _wire->endTransmission() == 0;
+    ok = _wire->endTransmission() == 0;
   }
+  noteTransfer(ok);
+  return ok;
 }
 
 bool BQ25798::readRegisterBits(uint8_t reg, uint8_t *value, uint8_t bits, uint8_t shift) {
   uint8_t reg_value;
+  *value = 0;
   if (!readRegister(reg, &reg_value)) {
     return false;
   }
@@ -2008,13 +2010,20 @@ bool BQ25798::writeRegisterBits(uint8_t reg, uint8_t value, uint8_t bits, uint8_
     return false;
   }
   uint8_t mask = ((1 << bits) - 1) << shift;
-  reg_value &= ~mask;
-  reg_value |= (value << shift) & mask;
-  return writeRegister(reg, reg_value);
+  uint8_t new_value = (reg_value & ~mask) | ((value << shift) & mask);
+  // Skip the write when nothing changes. Periodic re-applies then cost one read
+  // per field, and fields with side effects on write (for example CELL, which
+  // reloads VREG/ICHG/VSYSMIN defaults when changed) are only touched when they
+  // really change.
+  if (new_value == reg_value) {
+    return true;
+  }
+  return writeRegister(reg, new_value);
 }
 
 bool BQ25798::readRegisterBits16(uint8_t reg, uint16_t *value, uint16_t bits, uint8_t shift) {
   uint16_t reg_value;
+  *value = 0;
   if (!readRegister16(reg, &reg_value)) {
     return false;
   }
@@ -2028,9 +2037,11 @@ bool BQ25798::writeRegisterBits16(uint8_t reg, uint16_t value, uint16_t bits, ui
     return false;
   }
   uint16_t mask = ((1 << bits) - 1) << shift;
-  reg_value &= ~mask;
-  reg_value |= (value << shift) & mask;
-  return writeRegister16(reg, reg_value);
+  uint16_t new_value = (reg_value & ~mask) | ((value << shift) & mask);
+  if (new_value == reg_value) {
+    return true;  // unchanged, see writeRegisterBits()
+  }
+  return writeRegister16(reg, new_value);
 }
 
 // Status and Fault functions
