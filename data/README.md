@@ -5,8 +5,10 @@ These files are written to the device's LittleFS filesystem and served by the fi
 | File | Route | Content |
 |------|-------|---------|
 | `index.html` | `/` | Live dashboard: power flow, battery, inputs, system rail, energy statistics |
-| `settings.html` | `/settings` | Battery, charging, input, timer and MPPT settings |
+| `settings.html` | `/settings` | Basic and advanced settings: battery, charging, input/MPPT, timers, power save, cut-off |
 | `debug.html` | `/debug` | Charger status registers and configuration readback |
+| `style.css` | `/style.css` | Shared look and layout for all pages |
+| `common.js` | `/common.js` | Shared helpers (the ? help buttons) |
 
 Upload them with **Upload Filesystem Image** in PlatformIO, or:
 

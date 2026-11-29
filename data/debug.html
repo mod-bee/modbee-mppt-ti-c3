@@ -4,295 +4,149 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ModBee MPPT Debug</title>
+    <link rel="stylesheet" href="style.css">
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: white;
-            color: #333;
-            min-height: 100vh;
-        }
-        
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
-        }
-        
-        .header {
-            text-align: center;
-            color: #333;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 2px solid #e0e0e0;
-        }
-        
-        .header h1 {
-            font-size: 2.5em;
-            margin-bottom: 10px;
-            color: #444;
-        }
-        
-        .card {
-            background: white;
-            border-radius: 8px;
-            padding: 20px;
-            margin-bottom: 20px;
-            border: 1px solid #e0e0e0;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        
-        .card h2 {
-            margin-bottom: 15px;
-            color: #333;
-            border-bottom: 1px solid #e0e0e0;
-            padding-bottom: 10px;
-        }
-        
-        .debug-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 20px;
-        }
-        
-        .measurement-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 10px;
-        }
-        
-        .measurement {
-            display: flex;
-            justify-content: space-between;
-            padding: 8px 12px;
-            background: #f8f9fa;
-            border-radius: 4px;
-            border-left: 3px solid #666;
-        }
-        
-        .measurement-label {
-            font-weight: 500;
-            color: #555;
-        }
-        
-        .measurement-value {
-            font-family: 'Courier New', monospace;
-            font-weight: bold;
-            color: #333;
-        }
-        
-        .status-section {
-            margin-bottom: 20px;
-        }
-        
-        .status-section h3 {
-            margin-bottom: 10px;
-            color: #444;
-            font-size: 1.1em;
-            padding: 8px;
-            background: #f0f0f0;
-            border-radius: 4px;
-        }
-        
-        .status-text {
-            background: #fafafa;
-            padding: 15px;
-            border-radius: 4px;
-            border: 1px solid #ddd;
-            font-family: 'Courier New', monospace;
-            font-size: 0.9em;
-            line-height: 1.4;
-            white-space: pre-wrap;
-            color: #333;
-        }
-        
-        .navigation {
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            display: flex;
-            gap: 10px;
-        }
-        
-        .nav-btn {
-            padding: 12px 20px;
-            background: #666;
-            color: white;
-            text-decoration: none;
-            border-radius: 6px;
-            font-weight: bold;
-            transition: background 0.3s;
-        }
-        
-        .nav-btn:hover {
-            background: #555;
-        }
-        
-        .connection-status {
-            position: fixed;
-            top: 10px;
-            right: 10px;
-            padding: 8px 12px;
-            border-radius: 6px;
-            font-size: 0.8em;
-            font-weight: bold;
-        }
-        
-        .connected {
-            background: #e8f5e8;
-            color: #2e7d32;
-            border: 1px solid #2e7d32;
-        }
-        
-        .disconnected {
-            background: #ffebee;
-            color: #d32f2f;
-            border: 1px solid #d32f2f;
-        }
-        
-        @media (max-width: 768px) {
-            .container {
-                padding: 10px;
-            }
-            
-            .debug-grid {
-                grid-template-columns: 1fr;
-            }
-            
-            .measurement-grid {
-                grid-template-columns: 1fr;
-            }
-            
-            .navigation {
-                position: relative;
-                bottom: auto;
-                right: auto;
-                justify-content: center;
-                margin-top: 20px;
-            }
-        }
+        /* Debug-only styles; shared styles are in /style.css */
+        .debug-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+        .status-section { margin-bottom: 20px; }
+        .status-section h3 { margin-bottom: 10px; color: #444; font-size: 1.1em; padding: 8px; background: #f0f0f0; border-radius: 4px; }
+        .status-text { background: #fafafa; padding: 15px; border-radius: 4px; border: 1px solid #ddd; font-family: 'Courier New', monospace; font-size: 0.9em; line-height: 1.4; white-space: pre-wrap; color: #333; }
+        .refresh { text-align: center; margin-bottom: 20px; }
+        @media (max-width: 768px) { .debug-grid { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
-    <div class="connection-status" id="connectionStatus">Connecting...</div>
+    <div class="connection-status disconnected" id="connectionStatus">Connecting...</div>
     
     <div class="container">
         <div class="header">
             <h1>ModBee MPPT Debug</h1>
-            <p>Real-time system diagnostics and status information</p>
+            <p>Charger registers, read back from the chip</p>
         </div>
+        <nav class="navigation"><a href="/" class="nav-btn">Overview</a><a href="/settings" class="nav-btn">Settings</a><a href="/debug" class="nav-btn active">Debug</a></nav>
         
         <div class="debug-grid">
             <div class="card">
-                <h2>Power Measurements</h2>
-                <div class="measurement-grid">
-                    <div class="measurement">
-                        <span class="measurement-label">VBUS Voltage:</span>
-                        <span class="measurement-value" id="vbusVoltage">--</span>
+                <h2 data-help="Raw readings from the charger ADC, updated every 2 seconds. System current and power are estimates (input power minus battery power).">Power Measurements</h2>
+                <div class="kv-grid">
+                    <div class="kv">
+                        <span class="kv-label">VBUS Voltage:</span>
+                        <span class="kv-value" id="vbusVoltage">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VBUS Current:</span>
-                        <span class="measurement-value" id="vbusCurrent">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VBUS Current:</span>
+                        <span class="kv-value" id="vbusCurrent">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VBUS Power:</span>
-                        <span class="measurement-value" id="vbusPower">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VBUS Power:</span>
+                        <span class="kv-value" id="vbusPower">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VBAT Voltage:</span>
-                        <span class="measurement-value" id="vbatVoltage">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VBAT Voltage:</span>
+                        <span class="kv-value" id="vbatVoltage">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VBAT True:</span>
-                        <span class="measurement-value" id="trueBatteryVoltage">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VBAT True:</span>
+                        <span class="kv-value" id="trueBatteryVoltage">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VBAT Current:</span>
-                        <span class="measurement-value" id="batteryCurrent">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VBAT Current:</span>
+                        <span class="kv-value" id="batteryCurrent">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VBAT Power:</span>
-                        <span class="measurement-value" id="batteryPower">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VBAT Power:</span>
+                        <span class="kv-value" id="batteryPower">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VSYS Voltage:</span>
-                        <span class="measurement-value" id="vsysVoltage">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VSYS Voltage:</span>
+                        <span class="kv-value" id="vsysVoltage">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VSYS Current:</span>
-                        <span class="measurement-value" id="systemCurrent">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VSYS Current:</span>
+                        <span class="kv-value" id="systemCurrent">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VSYS Power:</span>
-                        <span class="measurement-value" id="systemPower">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VSYS Power:</span>
+                        <span class="kv-value" id="systemPower">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VAC1 Voltage:</span>
-                        <span class="measurement-value" id="vac1Voltage">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VAC1 Voltage:</span>
+                        <span class="kv-value" id="vac1Voltage">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VAC1 Current:</span>
-                        <span class="measurement-value" id="vac1Current">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VAC1 Current:</span>
+                        <span class="kv-value" id="vac1Current">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VAC1 Power:</span>
-                        <span class="measurement-value" id="vac1Power">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VAC1 Power:</span>
+                        <span class="kv-value" id="vac1Power">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VAC2 Voltage:</span>
-                        <span class="measurement-value" id="vac2Voltage">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VAC2 Voltage:</span>
+                        <span class="kv-value" id="vac2Voltage">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VAC2 Current:</span>
-                        <span class="measurement-value" id="vac2Current">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VAC2 Current:</span>
+                        <span class="kv-value" id="vac2Current">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VAC2 Power:</span>
-                        <span class="measurement-value" id="vac2Power">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VAC2 Power:</span>
+                        <span class="kv-value" id="vac2Power">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Temperature:</span>
-                        <span class="measurement-value" id="temperature">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Temperature:</span>
+                        <span class="kv-value" id="temperature">--</span>
+                    </div>
+                    <div class="kv">
+                        <span class="kv-label">Battery Temperature:</span>
+                        <span class="kv-value" id="batteryTemperature">--</span>
+                    </div>
+                    <div class="kv">
+                        <span class="kv-label">TS (% of REGN):</span>
+                        <span class="kv-value" id="tsPercent">--</span>
                     </div>
                 </div>
             </div>
             
             <div class="card">
-                <h2>System Status</h2>
-                <div class="measurement-grid">
-                    <div class="measurement">
-                        <span class="measurement-label">Charge State:</span>
-                        <span class="measurement-value" id="chargeState">--</span>
+                <h2 data-help="Charge state and faults as the charger reports them. &quot;Battery connected&quot; means the battery voltage reads within 2.5 to 18.8 V.">System Status</h2>
+                <div class="kv-grid">
+                    <div class="kv">
+                        <span class="kv-label">Charge State:</span>
+                        <span class="kv-value" id="chargeState">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">MPPT Enabled:</span>
-                        <span class="measurement-value" id="mpptEnabled">--</span>
+                    <div class="kv">
+                        <span class="kv-label">MPPT Enabled:</span>
+                        <span class="kv-value" id="mpptEnabled">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Battery Connected:</span>
-                        <span class="measurement-value" id="batteryConnected">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Battery Connected:</span>
+                        <span class="kv-value" id="batteryConnected">--</span>
+                    </div>
+                    <div class="kv">
+                        <span class="kv-label">Power Save:</span>
+                        <span class="kv-value" id="powerSave">--</span>
+                    </div>
+                    <div class="kv">
+                        <span class="kv-label">I2C Errors:</span>
+                        <span class="kv-value" id="i2cErrors">--</span>
                     </div>
                 </div>
                 
                 <div class="status-section">
                     <h3>Battery State of Charge</h3>
-                    <div class="measurement-grid">
-                        <div class="measurement">
-                            <span class="measurement-label">Actual SOC:</span>
-                            <span class="measurement-value" id="actualSOC">--</span>
+                    <div class="kv-grid">
+                        <div class="kv">
+                            <span class="kv-label">Actual SOC:</span>
+                            <span class="kv-value" id="actualSOC">--</span>
                         </div>
-                        <div class="measurement">
-                            <span class="measurement-label">Usable SOC:</span>
-                            <span class="measurement-value" id="usableSOC">--</span>
+                        <div class="kv">
+                            <span class="kv-label">Usable SOC:</span>
+                            <span class="kv-value" id="usableSOC">--</span>
                         </div>
-                        <div class="measurement">
-                            <span class="measurement-label">Charge Percent:</span>
-                            <span class="measurement-value" id="chargePercent">--</span>
+                        <div class="kv">
+                            <span class="kv-label">Charge Percent:</span>
+                            <span class="kv-value" id="chargePercent">--</span>
                         </div>
                     </div>
                 </div>
@@ -305,7 +159,7 @@
         </div>
         
         <div class="card">
-            <h2>Status Registers</h2>
+            <h2 data-help="Decoded charger status registers REG1B to REG1F. Useful when reporting a problem.">Status Registers</h2>
             <div class="debug-grid">
                 <div class="status-section">
                     <h3>Status Register 0</h3>
@@ -331,154 +185,157 @@
         </div>
         
         <div class="card">
-            <h2>Configuration Values</h2>
+            <h2 data-help="The values the charger is actually running with, read back from its registers. They should match the saved settings, except the input voltage limit while MPPT is on.">Configuration Values</h2>
             
             <div class="status-section">
                 <h3>Basic Charging Configuration</h3>
-                <div class="measurement-grid">
-                    <div class="measurement">
-                        <span class="measurement-label">Charge Voltage:</span>
-                        <span class="measurement-value" id="configChargeVoltage">--</span>
+                <div class="kv-grid">
+                    <div class="kv">
+                        <span class="kv-label">Charge Voltage:</span>
+                        <span class="kv-value" id="configChargeVoltage">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Charge Current:</span>
-                        <span class="measurement-value" id="configChargeCurrent">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Charge Current:</span>
+                        <span class="kv-value" id="configChargeCurrent">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Termination Current:</span>
-                        <span class="measurement-value" id="configTerminationCurrent">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Termination Current:</span>
+                        <span class="kv-value" id="configTerminationCurrent">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Recharge Threshold:</span>
-                        <span class="measurement-value" id="configRechargeThreshold">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Recharge Threshold:</span>
+                        <span class="kv-value" id="configRechargeThreshold">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Precharge Current:</span>
-                        <span class="measurement-value" id="configPrechargeCurrent">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Precharge Current:</span>
+                        <span class="kv-value" id="configPrechargeCurrent">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Precharge Voltage Threshold:</span>
-                        <span class="measurement-value" id="configPrechargeVoltageThreshold">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Precharge Voltage Threshold:</span>
+                        <span class="kv-value" id="configPrechargeVoltageThreshold">--</span>
                     </div>
                 </div>
             </div>
             
             <div class="status-section">
                 <h3>Input Limits & Protection</h3>
-                <div class="measurement-grid">
-                    <div class="measurement">
-                        <span class="measurement-label">Input Current Limit:</span>
-                        <span class="measurement-value" id="configInputCurrentLimit">--</span>
+                <div class="kv-grid">
+                    <div class="kv">
+                        <span class="kv-label">Input Current Limit:</span>
+                        <span class="kv-value" id="configInputCurrentLimit">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Input Voltage Limit:</span>
-                        <span class="measurement-value" id="configInputVoltageLimit">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Input Voltage Limit:</span>
+                        <span class="kv-value" id="configInputVoltageLimit">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Min System Voltage:</span>
-                        <span class="measurement-value" id="configMinSystemVoltage">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Min System Voltage:</span>
+                        <span class="kv-value" id="configMinSystemVoltage">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">VAC OVP Threshold:</span>
-                        <span class="measurement-value" id="configVacOVPThreshold">--</span>
+                    <div class="kv">
+                        <span class="kv-label">VAC OVP Threshold:</span>
+                        <span class="kv-value" id="configVacOVPThreshold">--</span>
                     </div>
                 </div>
             </div>
             
             <div class="status-section">
                 <h3>System Configuration</h3>
-                <div class="measurement-grid">
-                    <div class="measurement">
-                        <span class="measurement-label">Cell Count:</span>
-                        <span class="measurement-value" id="configCellCount">--</span>
+                <div class="kv-grid">
+                    <div class="kv">
+                        <span class="kv-label">Cell Count:</span>
+                        <span class="kv-value" id="configCellCount">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Charge Enable:</span>
-                        <span class="measurement-value" id="configChargeEnable">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Charge Enable:</span>
+                        <span class="kv-value" id="configChargeEnable">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">HIZ Mode:</span>
-                        <span class="measurement-value" id="configHizMode">--</span>
+                    <div class="kv">
+                        <span class="kv-label">HIZ Mode:</span>
+                        <span class="kv-value" id="configHizMode">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Backup Mode:</span>
-                        <span class="measurement-value" id="configBackupMode">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Backup Mode:</span>
+                        <span class="kv-value" id="configBackupMode">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Ship Mode:</span>
-                        <span class="measurement-value" id="configShipMode">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Ship Mode:</span>
+                        <span class="kv-value" id="configShipMode">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Battery Discharge Sense:</span>
-                        <span class="measurement-value" id="configBatteryDischargeSense">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Battery Discharge Sense:</span>
+                        <span class="kv-value" id="configBatteryDischargeSense">--</span>
                     </div>
                 </div>
             </div>
             
             <div class="status-section">
                 <h3>Timer Configuration</h3>
-                <div class="measurement-grid">
-                    <div class="measurement">
-                        <span class="measurement-label">Fast Charge Timer Enable:</span>
-                        <span class="measurement-value" id="configFastChargeTimerEnable">--</span>
+                <div class="kv-grid">
+                    <div class="kv">
+                        <span class="kv-label">Fast Charge Timer Enable:</span>
+                        <span class="kv-value" id="configFastChargeTimerEnable">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Precharge Timer Enable:</span>
-                        <span class="measurement-value" id="configPrechargeTimerEnable">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Precharge Timer Enable:</span>
+                        <span class="kv-value" id="configPrechargeTimerEnable">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Topoff Timer:</span>
-                        <span class="measurement-value" id="configTopoffTimer">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Topoff Timer:</span>
+                        <span class="kv-value" id="configTopoffTimer">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Trickle Charge Timer Enable:</span>
-                        <span class="measurement-value" id="configTrickleChargeTimerEnable">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Trickle Charge Timer Enable:</span>
+                        <span class="kv-value" id="configTrickleChargeTimerEnable">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Timer Half Rate Enable:</span>
-                        <span class="measurement-value" id="configTimerHalfRateEnable">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Timer Half Rate Enable:</span>
+                        <span class="kv-value" id="configTimerHalfRateEnable">--</span>
                     </div>
                 </div>
             </div>
             
             <div class="status-section">
                 <h3>Watchdog & MPPT Configuration</h3>
-                <div class="measurement-grid">
-                    <div class="measurement">
-                        <span class="measurement-label">Watchdog Enable:</span>
-                        <span class="measurement-value" id="configWatchdogEnable">--</span>
+                <div class="kv-grid">
+                    <div class="kv">
+                        <span class="kv-label">Watchdog Enable:</span>
+                        <span class="kv-value" id="configWatchdogEnable">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">Watchdog Timer:</span>
-                        <span class="measurement-value" id="configWatchdogTimer">--</span>
+                    <div class="kv">
+                        <span class="kv-label">Watchdog Timer:</span>
+                        <span class="kv-value" id="configWatchdogTimer">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">MPPT Enable:</span>
-                        <span class="measurement-value" id="configMpptEnable">--</span>
+                    <div class="kv">
+                        <span class="kv-label">MPPT Enable:</span>
+                        <span class="kv-value" id="configMpptEnable">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">MPPT VOC Percent:</span>
-                        <span class="measurement-value" id="configMpptVOCPercent">--</span>
+                    <div class="kv">
+                        <span class="kv-label">MPPT VOC Percent:</span>
+                        <span class="kv-value" id="configMpptVOCPercent">--</span>
                     </div>
-                    <div class="measurement">
-                        <span class="measurement-label">MPPT VOC Percent (Float):</span>
-                        <span class="measurement-value" id="configMpptVOCPercentFloat">--</span>
+                    <div class="kv">
+                        <span class="kv-label">MPPT VOC Percent (Float):</span>
+                        <span class="kv-value" id="configMpptVOCPercentFloat">--</span>
+                    </div>
+                    <div class="kv">
+                        <span class="kv-label">PFM (light load):</span>
+                        <span class="kv-value" id="configPfmForward">--</span>
+                    </div>
+                    <div class="kv">
+                        <span class="kv-label">Out-of-audio:</span>
+                        <span class="kv-value" id="configOoaForward">--</span>
                     </div>
                 </div>
             </div>
         </div>
     </div>
-    
-    <div class="navigation">
-        <a href="/" class="nav-btn">Overview</a>
-        <a href="/settings" class="nav-btn">Settings</a>
-    </div>
 
+    <script src="common.js"></script>
     <script>
         let ws;
         let reconnectInterval;
         let connectionAttempts = 0;
-        const maxReconnectAttempts = 5;
         
         function connectWebSocket() {
             // Close existing connection if any
@@ -513,14 +370,10 @@
                     document.getElementById('connectionStatus').textContent = 'Disconnected';
                     document.getElementById('connectionStatus').className = 'connection-status disconnected';
                     
-                    // Only attempt to reconnect if we haven't exceeded max attempts
-                    if (connectionAttempts < maxReconnectAttempts) {
-                        connectionAttempts++;
-                        setTimeout(connectWebSocket, 3000);
-                    } else {
-                        console.log('Max reconnection attempts reached');
-                        document.getElementById('connectionStatus').textContent = 'Connection Failed';
-                    }
+                    // Keep retrying (the device turns Wi-Fi off and on), backing off to 10 s
+                    connectionAttempts++;
+                    document.getElementById('connectionStatus').textContent = 'Reconnecting…';
+                    setTimeout(connectWebSocket, Math.min(10000, 1000 * connectionAttempts));
                 };
                 
                 ws.onerror = function(error) {
@@ -529,10 +382,8 @@
                 
             } catch (error) {
                 console.error('Failed to create WebSocket:', error);
-                if (connectionAttempts < maxReconnectAttempts) {
-                    connectionAttempts++;
-                    setTimeout(connectWebSocket, 3000);
-                }
+                connectionAttempts++;
+                setTimeout(connectWebSocket, Math.min(10000, 1000 * connectionAttempts));
             }
         }
         
@@ -556,6 +407,10 @@
                 updateElement('vac2Current', data.vac2Current);
                 updateElement('vac2Power', data.vac2Power);
                 updateElement('temperature', data.temperature);
+                    updateElement('batteryTemperature', data.batteryTemperature);
+                    updateElement('tsPercent', data.tsPercent ? data.tsPercent + ' %' : '--');
+                    updateElement('powerSave', data.powerSave);
+                    updateElement('i2cErrors', data.i2cErrors);
                 
                 // Update battery SOC data
                 updateElement('actualSOC', data.actualSOC ? data.actualSOC + '%' : '--');
@@ -614,6 +469,8 @@
                     updateElement('configMpptEnable', data.configuration.mpptEnable ? 'Enabled' : 'Disabled');
                     updateElement('configMpptVOCPercent', data.configuration.mpptVOCPercent);
                     updateElement('configMpptVOCPercentFloat', data.configuration.mpptVOCPercentFloat + '%');
+                        updateElement('configPfmForward', data.configuration.pfmForward ? 'On' : 'Off');
+                        updateElement('configOoaForward', data.configuration.ooaForward ? 'On' : 'Off');
                 }
             }
         }

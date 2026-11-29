@@ -4,262 +4,33 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ModBee MPPT Controller</title>
+    <link rel="stylesheet" href="style.css">
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: white;
-            color: #333;
-            min-height: 100vh;
-        }
-        
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
-        }
-        
-        .header {
-            text-align: center;
-            color: #333;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 2px solid #e0e0e0;
-        }
-        
-        .header h1 {
-            font-size: 2.5em;
-            margin-bottom: 10px;
-            color: #444;
-        }
-        
-        .status-badge {
-            display: inline-block;
-            padding: 8px 16px;
-            border-radius: 6px;
-            font-weight: bold;
-            margin: 5px;
-            border: 1px solid #ddd;
-        }
-        
+        /* Overview-only styles; shared styles are in /style.css */
+        .status-badge { display: inline-block; padding: 8px 16px; border-radius: 6px; font-weight: bold; margin: 5px; border: 1px solid #ddd; }
         .status-charging { background: #e8f5e8; color: #2e7d32; border-color: #2e7d32; }
         .status-not-charging { background: #fff3e0; color: #f57c00; border-color: #f57c00; }
         .status-fault { background: #ffebee; color: #d32f2f; border-color: #d32f2f; }
-        
-        .dashboard {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 20px;
-            margin-bottom: 30px;
-        }
-        
-        .card {
-            background: white;
-            border-radius: 8px;
-            padding: 20px;
-            border: 1px solid #e0e0e0;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        
-        .power-flow {
-            text-align: center;
-        }
-        
-        .power-flow h2 {
-            margin-bottom: 20px;
-            color: #333;
-        }
-        
-        .svg-container {
-            width: 100%;
-            max-width: 800px;
-            margin: 0 auto;
-            background: #fafafa;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            padding: 20px;
-        }
-        
-        .power-box {
-            fill: #f5f5f5;
-            stroke: #666;
-            stroke-width: 2;
-            rx: 8;
-            ry: 8;
-        }
-        
-        .power-line {
-            stroke: #ccc;
-            stroke-width: 3;
-            fill: none;
-            transition: stroke 0.3s ease, stroke-width 0.3s ease;
-        }
-        
-        .power-line.active {
-            stroke: #4caf50;
-            stroke-width: 4;
-        }
-        
-        .power-line.discharge {
-            stroke: #4caf50;
-            stroke-width: 4;
-        }
-        
-        .power-arrow {
-            fill: #ccc;
-            stroke: none;
-            transition: all 0.3s ease;
-        }
-        
-        .power-arrow.active {
-            fill: #4caf50 !important;
-        }
-        
-        .power-arrow.discharge {
-            fill: #4caf50 !important;
-            transform-origin: 530px 240px; /* Center of arrow4 */
-            transform: rotate(180deg);
-        }
-        
-        #arrow1.active, #arrow2.active, #arrow3.active, #arrow4.active {
-            fill: #4caf50;
-        }
-        
-        #arrow4.discharge {
-            fill: #4caf50;
-            transform-origin: 530px 240px;
-            transform: rotate(180deg);
-        }
-        
-        .power-text {
-            font-family: 'Segoe UI', sans-serif;
-            font-size: 12px;
-            fill: #333;
-            text-anchor: middle;
-        }
-        
-        .power-label {
-            font-weight: bold;
-            font-size: 14px;
-        }
-        
-        .measurements {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 15px;
-            margin-top: 30px;
-        }
-        
-        .measurement {
-            text-align: center;
-            padding: 15px;
-            background: #f8f9fa;
-            border-radius: 6px;
-            border: 1px solid #e0e0e0;
-        }
-        
-        .measurement-value {
-            font-size: 1.8em;
-            font-weight: bold;
-            color: #333;
-            margin-bottom: 5px;
-        }
-        
-        .measurement-label {
-            font-size: 0.9em;
-            color: #666;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-        
-        .navigation {
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            display: flex;
-            gap: 10px;
-        }
-        
-        .nav-btn {
-            padding: 12px 20px;
-            background: #666;
-            color: white;
-            text-decoration: none;
-            border-radius: 6px;
-            font-weight: bold;
-            transition: background 0.3s;
-            border: none;
-            cursor: pointer;
-        }
-        
-        .nav-btn:hover {
-            background: #555;
-        }
-        
-        .connection-status {
-            position: fixed;
-            top: 10px;
-            right: 10px;
-            padding: 8px 12px;
-            border-radius: 6px;
-            font-size: 0.8em;
-            font-weight: bold;
-        }
-        
-        .connected {
-            background: #e8f5e8;
-            color: #2e7d32;
-            border: 1px solid #2e7d32;
-        }
-        
-        .disconnected {
-            background: #ffebee;
-            color: #d32f2f;
-            border: 1px solid #d32f2f;
-        }
-        
-        @media (max-width: 768px) {
-            .container {
-                padding: 10px;
-            }
-            
-            .header h1 {
-                font-size: 2em;
-            }
-            
-            .measurements {
-                grid-template-columns: 1fr 1fr;
-            }
-            
-            .measurement-value {
-                font-size: 1.5em;
-            }
-            
-            .navigation {
-                position: relative;
-                bottom: auto;
-                right: auto;
-                justify-content: center;
-                margin-top: 20px;
-            }
-            
-            .svg-container {
-                padding: 10px;
-            }
-            
-            .power-text {
-                font-size: 11px;
-            }
-        }
+        .svg-container { width: 100%; max-width: 800px; margin: 0 auto; background: #fafafa; border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; }
+        .power-box { fill: white; stroke: #d0d0d0; stroke-width: 1.5; rx: 10; ry: 10; }
+        .power-line { stroke: #ccc; stroke-width: 3; fill: none; transition: stroke 0.3s ease, stroke-width 0.3s ease; }
+        .power-line.active, .power-line.discharge { stroke: #4caf50; stroke-width: 4; }
+        .power-arrow { fill: #ccc; stroke: none; transition: all 0.3s ease; }
+        .power-arrow.active { fill: #4caf50 !important; }
+        .power-arrow.discharge, #arrow4.discharge { fill: #4caf50 !important; transform-box: fill-box; transform-origin: center; transform: rotate(180deg); }
+        #arrow1.active, #arrow2.active, #arrow3.active, #arrow4.active { fill: #4caf50; }
+
+        .svg-container text { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-anchor: middle; }
+        .node-label { font-size: 15px; font-weight: bold; fill: #444; }
+        .node-tag { font-size: 10px; fill: #888; letter-spacing: 0.5px; }
+        .node-power { font-size: 22px; font-weight: bold; fill: #333; }
+        .node-detail { font-size: 12px; fill: #666; }
+        .stat-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; }
+        @media (max-width: 768px) { .svg-container { padding: 6px; } }
     </style>
 </head>
 <body>
-    <div class="connection-status" id="connectionStatus">Connecting...</div>
+    <div class="connection-status disconnected" id="connectionStatus">Connecting...</div>
     
     <div class="container">
         <div class="header">
@@ -267,79 +38,77 @@
             <div id="statusBadges">
                 <span class="status-badge status-not-charging">Initializing...</span>
             </div>
+            <p>Live charger and battery readings</p>
         </div>
+        <nav class="navigation"><a href="/" class="nav-btn active">Overview</a><a href="/settings" class="nav-btn">Settings</a><a href="/debug" class="nav-btn">Debug</a></nav>
         
         <div class="dashboard">
             <div class="card power-flow">
-                <h2>Power Flow Diagram</h2>
+                <h2 data-help="Where power is going right now. UPS Power and PV Power are the two inputs; the charger uses one at a time. The Power Rail feeds the Load and charges the Battery. A green line is carrying power, and the battery arrow points out of the battery when it is supplying the load. Load figures are estimates. Values update every second.">Power Flow</h2>
                 <div class="svg-container">
-                    <svg width="100%" height="400" viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg">
-                        <!-- VIN1/VAC1 Box -->
-                        <rect class="power-box" x="50" y="50" width="120" height="80"/>
-                        <text class="power-text power-label" x="110" y="75" text-anchor="middle">VIN1</text>
-                        <text class="power-text" x="110" y="95" text-anchor="middle" id="vac1Voltage">0.0V</text>
-                        <text class="power-text" x="110" y="110" text-anchor="middle" id="vac1Current">0.0A</text>
-                        <text class="power-text" x="110" y="125" text-anchor="middle" id="vac1Power">0.0W</text>
-                        
-                        <!-- VIN2/VAC2 Box -->
-                        <rect class="power-box" x="50" y="200" width="120" height="80"/>
-                        <text class="power-text power-label" x="110" y="225" text-anchor="middle">VIN2</text>
-                        <text class="power-text" x="110" y="245" text-anchor="middle" id="vac2Voltage">0.0V</text>
-                        <text class="power-text" x="110" y="260" text-anchor="middle" id="vac2Current">0.0A</text>
-                        <text class="power-text" x="110" y="275" text-anchor="middle" id="vac2Power">0.0W</text>
-                        
-                        <!-- VBUS Box -->
-                        <rect class="power-box" x="300" y="125" width="120" height="80"/>
-                        <text class="power-text power-label" x="360" y="150" text-anchor="middle">VBUS</text>
-                        <text class="power-text" x="360" y="170" text-anchor="middle" id="vbusVoltage">0.0V</text>
-                        <text class="power-text" x="360" y="185" text-anchor="middle" id="vbusCurrent">0.0A</text>
-                        <text class="power-text" x="360" y="200" text-anchor="middle" id="vbusPower">0.0W</text>
-                        
-                        <!-- VSYS Box -->
-                        <rect class="power-box" x="550" y="50" width="120" height="80"/>
-                        <text class="power-text power-label" x="610" y="75" text-anchor="middle">VSYS</text>
-                        <text class="power-text" x="610" y="95" text-anchor="middle" id="vsysVoltage">0.0V</text>
-                        <text class="power-text" x="610" y="110" text-anchor="middle" id="vsysCurrent">0.0A</text>
-                        <text class="power-text" x="610" y="125" text-anchor="middle" id="vsysPower">0.0W</text>
-                        
-                        <!-- VBAT Box -->
-                        <rect class="power-box" x="550" y="200" width="120" height="80"/>
-                        <text class="power-text power-label" x="610" y="225" text-anchor="middle">VBAT</text>
-                        <text class="power-text" x="610" y="245" text-anchor="middle" id="vbatVoltage">0.0V</text>
-                        <text class="power-text" x="610" y="260" text-anchor="middle" id="vbatCurrent">0.0A</text>
-                        <text class="power-text" x="610" y="275" text-anchor="middle" id="vbatPower">0.0W</text>
-                        
-                        <!-- Power Lines - Properly aligned and connected -->
-                        <!-- VIN1 to VBUS (3-segment path) -->
-                        <line class="power-line" x1="170" y1="90" x2="240" y2="90" id="line1a"/>
-                        <line class="power-line" x1="240" y1="90" x2="240" y2="155" id="line1b"/>
-                        <line class="power-line" x1="240" y1="155" x2="300" y2="155" id="line1c"/>
-                        <polygon class="power-arrow" points="270,148 290,155 270,162" id="arrow1"/>
-                        
-                        <!-- VIN2 to VBUS (3-segment path) -->
-                        <line class="power-line" x1="170" y1="240" x2="240" y2="240" id="line2a"/>
-                        <line class="power-line" x1="240" y1="240" x2="240" y2="175" id="line2b"/>
-                        <line class="power-line" x1="240" y1="175" x2="300" y2="175" id="line2c"/>
-                        <polygon class="power-arrow" points="270,168 290,175 270,182" id="arrow2"/>
-                        
-                        <!-- VBUS to VSYS (3-segment path) -->
-                        <line class="power-line" x1="420" y1="155" x2="480" y2="155" id="line3a"/>
-                        <line class="power-line" x1="480" y1="155" x2="480" y2="90" id="line3b"/>
-                        <line class="power-line" x1="480" y1="90" x2="550" y2="90" id="line3c"/>
-                        <polygon class="power-arrow" points="520,83 540,90 520,97" id="arrow3"/>
-                        
-                        <!-- VBUS to VBAT (charging - 3-segment path) -->
-                        <line class="power-line" x1="420" y1="175" x2="480" y2="175" id="line4a"/>
-                        <line class="power-line" x1="480" y1="175" x2="480" y2="240" id="line4b"/>
-                        <line class="power-line" x1="480" y1="240" x2="550" y2="240" id="line4c"/>
-                        <polygon class="power-arrow" points="520,233 540,240 520,247" id="arrow4"/>
+                    <svg id="flow" width="100%" viewBox="0 0 760 310" style="height:auto;display:block" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Power flow diagram">
+                        <!-- Connections: ids used by updatePowerFlow(); coordinates set by layoutFlow() -->
+                        <line class="power-line" id="line1a"/><line class="power-line" id="line1b"/><line class="power-line" id="line1c"/>
+                        <polygon class="power-arrow" id="arrow1"/>
+                        <line class="power-line" id="line2a"/><line class="power-line" id="line2b"/><line class="power-line" id="line2c"/>
+                        <polygon class="power-arrow" id="arrow2"/>
+                        <line class="power-line" id="line3a"/><line class="power-line" id="line3b"/><line class="power-line" id="line3c"/>
+                        <polygon class="power-arrow" id="arrow3"/>
+                        <line class="power-line" id="line4a"/><line class="power-line" id="line4b"/><line class="power-line" id="line4c"/>
+                        <polygon class="power-arrow" id="arrow4"/>
+                        <!-- Nodes -->
+                        <g id="nUps">
+                            <text class="node-label" x="75" y="-10">UPS Power</text>
+                            <rect class="power-box" x="0" y="0" width="150" height="92"/>
+                            <rect x="0" y="0" width="150" height="5" rx="2" fill="#1976d2"/>
+                            <text class="node-tag" x="75" y="24">VIN1 · DC input</text>
+                            <text class="node-power" x="75" y="56" id="vac1Power">0.0W</text>
+                            <text class="node-detail" x="45" y="79" id="vac1Voltage">0.0V</text>
+                            <text class="node-detail" x="105" y="79" id="vac1Current">0.00A</text>
+                        </g>
+                        <g id="nPv">
+                            <text class="node-label" x="75" y="-10">PV Power</text>
+                            <rect class="power-box" x="0" y="0" width="150" height="92"/>
+                            <rect x="0" y="0" width="150" height="5" rx="2" fill="#f9a825"/>
+                            <text class="node-tag" x="75" y="24">VIN2 · Solar input</text>
+                            <text class="node-power" x="75" y="56" id="vac2Power">0.0W</text>
+                            <text class="node-detail" x="45" y="79" id="vac2Voltage">0.0V</text>
+                            <text class="node-detail" x="105" y="79" id="vac2Current">0.00A</text>
+                        </g>
+                        <g id="nRail">
+                            <text class="node-label" x="75" y="-10">Power Rail</text>
+                            <rect class="power-box" x="0" y="0" width="150" height="92"/>
+                            <rect x="0" y="0" width="150" height="5" rx="2" fill="#757575"/>
+                            <text class="node-tag" x="75" y="24">VBUS</text>
+                            <text class="node-power" x="75" y="56" id="vbusPower">0.0W</text>
+                            <text class="node-detail" x="45" y="79" id="vbusVoltage">0.0V</text>
+                            <text class="node-detail" x="105" y="79" id="vbusCurrent">0.00A</text>
+                        </g>
+                        <g id="nLoad">
+                            <text class="node-label" x="75" y="-10">Load</text>
+                            <rect class="power-box" x="0" y="0" width="150" height="92"/>
+                            <rect x="0" y="0" width="150" height="5" rx="2" fill="#7b1fa2"/>
+                            <text class="node-tag" x="75" y="24">VSYS · Output</text>
+                            <text class="node-power" x="75" y="56" id="vsysPower">0.0W</text>
+                            <text class="node-detail" x="45" y="79" id="vsysVoltage">0.0V</text>
+                            <text class="node-detail" x="105" y="79" id="vsysCurrent">0.00A</text>
+                        </g>
+                        <g id="nBat">
+                            <text class="node-label" x="75" y="-10">Battery</text>
+                            <rect class="power-box" x="0" y="0" width="150" height="92"/>
+                            <rect x="0" y="0" width="150" height="5" rx="2" fill="#2e7d32"/>
+                            <text class="node-tag" x="75" y="24">VBAT</text>
+                            <text class="node-power" x="75" y="56" id="vbatPower">0.0W</text>
+                            <text class="node-detail" x="45" y="79" id="vbatVoltage">0.0V</text>
+                            <text class="node-detail" x="105" y="79" id="vbatCurrent">0.00A</text>
+                        </g>
                     </svg>
                 </div>
             </div>
         </div>
         
         <div class="card">
-            <h2>Battery Status</h2>
+            <h2 data-help="Battery voltage, current (positive = charging, negative = discharging) and power. Actual SOC is a battery % estimated from voltage over the chemistry's full range. Usable SOC uses the range from the minimum system voltage to the charge voltage. Both are rough guides, especially while charging. Battery temperature needs an NTC fitted (JP2 open).">Battery Status</h2>
             <div class="measurements">
                 <div class="measurement">
                     <div class="measurement-value" id="batteryVoltage">--V</div>
@@ -377,7 +146,7 @@
         </div>
         
         <div class="card">
-            <h2>VIN1 / VAC1</h2>
+            <h2 data-help="The UPS / DC power input (VIN1, POWER terminal J2). The charger takes power from one input at a time, so current shows here only while this input is in use. Peak power and total energy are saved every 5 minutes and kept across restarts.">UPS Power (VIN1)</h2>
             <div class="measurements">
                 <div class="measurement">
                     <div class="measurement-value" id="vin1Voltage">--V</div>
@@ -399,14 +168,14 @@
                     <div class="measurement-value" id="vin1TotalEnergy">--Wh</div>
                     <div class="measurement-label">Total Energy</div>
                 </div>
-                <div class="measurement">
-                    <button class="nav-btn" onclick="resetStat('vin1')">Reset VIN1 Stats</button>
+                <div class="measurement stat-actions">
+                    <button class="nav-btn" onclick="resetStat('vin1')">Reset UPS Stats</button>
                 </div>
             </div>
         </div>
         
         <div class="card">
-            <h2>VIN2 / VAC2</h2>
+            <h2 data-help="The solar panel input (VIN2, PV terminal J3). The charger takes power from one input at a time, so current shows here only while this input is in use. Peak power and total energy are saved every 5 minutes and kept across restarts.">PV Power (VIN2)</h2>
             <div class="measurements">
                 <div class="measurement">
                     <div class="measurement-value" id="vin2Voltage">--V</div>
@@ -428,14 +197,14 @@
                     <div class="measurement-value" id="vin2TotalEnergy">--Wh</div>
                     <div class="measurement-label">Total Energy</div>
                 </div>
-                <div class="measurement">
-                    <button class="nav-btn" onclick="resetStat('vin2')">Reset VIN2 Stats</button>
+                <div class="measurement stat-actions">
+                    <button class="nav-btn" onclick="resetStat('vin2')">Reset PV Stats</button>
                 </div>
             </div>
         </div>
         
         <div class="card">
-            <h2>VBUS (Combined Input)</h2>
+            <h2 data-help="The charger's own input, after the input switches. This is what the converter actually receives from whichever input is active.">Power Rail (VBUS)</h2>
             <div class="measurements">
                 <div class="measurement">
                     <div class="measurement-value" id="vbusVoltageDetail">--V</div>
@@ -457,14 +226,14 @@
                     <div class="measurement-value" id="vbusTotalEnergy">--Wh</div>
                     <div class="measurement-label">Total Energy</div>
                 </div>
-                <div class="measurement">
-                    <button class="nav-btn" onclick="resetStat('vbus')">Reset VBUS Stats</button>
+                <div class="measurement stat-actions">
+                    <button class="nav-btn" onclick="resetStat('vbus')">Reset Rail Stats</button>
                 </div>
             </div>
         </div>
         
         <div class="card">
-            <h2>VSYS (System Output)</h2>
+            <h2 data-help="The load output (SYS / L+). The charger has no load-current sensor, so current and power are estimated: input power minus battery power. Converter losses are counted as load, so the estimate reads a little high while charging.">Load (VSYS)</h2>
             <div class="measurements">
                 <div class="measurement">
                     <div class="measurement-value" id="vsysVoltageDetail">--V</div>
@@ -472,11 +241,11 @@
                 </div>
                 <div class="measurement">
                     <div class="measurement-value" id="vsysCurrentDetail">--A</div>
-                    <div class="measurement-label">Current</div>
+                    <div class="measurement-label">Current (estimated)</div>
                 </div>
                 <div class="measurement">
                     <div class="measurement-value" id="vsysPowerDetail">--W</div>
-                    <div class="measurement-label">Power</div>
+                    <div class="measurement-label">Power (estimated)</div>
                 </div>
                 <div class="measurement">
                     <div class="measurement-value" id="vsysPeakPower">--W</div>
@@ -486,14 +255,14 @@
                     <div class="measurement-value" id="vsysTotalEnergy">--Wh</div>
                     <div class="measurement-label">Total Energy</div>
                 </div>
-                <div class="measurement">
-                    <button class="nav-btn" onclick="resetStat('vsys')">Reset VSYS Stats</button>
+                <div class="measurement stat-actions">
+                    <button class="nav-btn" onclick="resetStat('vsys')">Reset Load Stats</button>
                 </div>
             </div>
         </div>
         
         <div class="card">
-            <h2>VBAT (Battery)</h2>
+            <h2 data-help="Energy and amp-hours put into and taken out of the battery, and the peak values. Totals are saved every 5 minutes and before deep sleep. Use the buttons to reset them.">Battery Totals (VBAT)</h2>
             <div class="measurements">
                 <div class="measurement">
                     <div class="measurement-value" id="vbatVoltageDetail">--V</div>
@@ -539,7 +308,7 @@
                     <div class="measurement-value" id="batteryAmpHoursDischarge">--Ah</div>
                     <div class="measurement-label">Amp Hours (Discharge)</div>
                 </div>
-                <div class="measurement">
+                <div class="measurement stat-actions">
                     <button class="nav-btn" onclick="resetBatteryAmpStats()">Reset Amp Stats</button>
                     <button class="nav-btn" onclick="resetBatteryDischargePowerStats()">Reset Discharge Power Stats</button>
                 </div>
@@ -547,7 +316,7 @@
         </div>
         
         <div class="card">
-            <h2>System Status</h2>
+            <h2 data-help="MPPT: whether solar tracking is on. Die temperature: the charger chip's own temperature. Charger (I2C): whether the controller can talk to the charger. Power save: what the controller is doing (Wi-Fi on, light-sleep cycle or deep-sleep check).">System Status</h2>
             <div class="measurements">
                 <div class="measurement">
                     <div class="measurement-value" id="mpptStatus">--</div>
@@ -557,20 +326,54 @@
                     <div class="measurement-value" id="dieTemperature">--°C</div>
                     <div class="measurement-label">Die Temperature</div>
                 </div>
+                <div class="measurement">
+                    <div class="measurement-value" id="chargerOnline">--</div>
+                    <div class="measurement-label">Charger (I2C)</div>
+                </div>
+                <div class="measurement">
+                    <div class="measurement-value" id="powerSaveState">--</div>
+                    <div class="measurement-label">Power Save</div>
+                </div>
             </div>
+
         </div>
     </div>
     
-    <div class="navigation">
-        <a href="/settings" class="nav-btn">Settings</a>
-        <a href="/debug" class="nav-btn">Debug</a>
-    </div>
-    
+    <script src="common.js"></script>
     <script>
+
+        // Power-flow layouts: wide (inputs left, outputs right) and tall (for phones).
+        // Each line is [x1,y1,x2,y2]; each arrow is a polygon point list.
+        const FLOW = {
+            wide: { vb: '0 0 760 310',
+                nodes: { nUps: [40, 40], nPv: [40, 200], nRail: [305, 120], nLoad: [570, 40], nBat: [570, 200] },
+                lines: { line1a: [190,86,248,86], line1b: [248,86,248,150], line1c: [248,150,305,150],
+                         line2a: [190,246,248,246], line2b: [248,246,248,182], line2c: [248,182,305,182],
+                         line3a: [455,150,512,150], line3b: [512,150,512,86], line3c: [512,86,570,86],
+                         line4a: [455,182,512,182], line4b: [512,182,512,246], line4c: [512,246,570,246] },
+                arrows: { arrow1: '283,144 299,150 283,156', arrow2: '283,176 299,182 283,188',
+                          arrow3: '548,80 564,86 548,92', arrow4: '548,240 564,246 548,252' } },
+            tall: { vb: '0 0 400 490',
+                nodes: { nUps: [10, 30], nPv: [240, 30], nRail: [125, 200], nLoad: [10, 385], nBat: [240, 385] },
+                lines: { line1a: [85,122,85,240], line1b: [85,240,105,240], line1c: [105,240,125,240],
+                         line2a: [315,122,315,256], line2b: [315,256,295,256], line2c: [295,256,275,256],
+                         line3a: [170,292,170,335], line3b: [170,335,40,335], line3c: [40,335,40,385],
+                         line4a: [230,292,230,335], line4b: [230,335,360,335], line4c: [360,335,360,385] },
+                arrows: { arrow1: '107,234 121,240 107,246', arrow2: '293,250 279,256 293,262',
+                          arrow3: '34,365 40,381 46,365', arrow4: '354,365 360,381 366,365' } }
+        };
+        function layoutFlow() {
+            const L = FLOW[window.matchMedia('(max-width: 600px)').matches ? 'tall' : 'wide'];
+            document.getElementById('flow').setAttribute('viewBox', L.vb);
+            for (const [id, [x, y]] of Object.entries(L.nodes)) document.getElementById(id).setAttribute('transform', `translate(${x},${y})`);
+            for (const [id, c] of Object.entries(L.lines)) { const e = document.getElementById(id); ['x1','y1','x2','y2'].forEach((k, i) => e.setAttribute(k, c[i])); }
+            for (const [id, pts] of Object.entries(L.arrows)) document.getElementById(id).setAttribute('points', pts);
+        }
+        layoutFlow();
+        window.matchMedia('(max-width: 600px)').addEventListener('change', layoutFlow);
         let ws;
         let reconnectInterval;
         let connectionAttempts = 0;
-        const maxReconnectAttempts = 5;
         
         function connectWebSocket() {
             // Close existing connection if any
@@ -605,14 +408,10 @@
                     document.getElementById('connectionStatus').textContent = 'Disconnected';
                     document.getElementById('connectionStatus').className = 'connection-status disconnected';
                     
-                    // Only attempt to reconnect if we haven't exceeded max attempts
-                    if (connectionAttempts < maxReconnectAttempts) {
-                        connectionAttempts++;
-                        setTimeout(connectWebSocket, 3000);
-                    } else {
-                        console.log('Max reconnection attempts reached');
-                        document.getElementById('connectionStatus').textContent = 'Connection Failed';
-                    }
+                    // Keep retrying (the device turns Wi-Fi off and on), backing off to 10 s
+                    connectionAttempts++;
+                    document.getElementById('connectionStatus').textContent = 'Reconnecting…';
+                    setTimeout(connectWebSocket, Math.min(10000, 1000 * connectionAttempts));
                 };
                 
                 ws.onerror = function(error) {
@@ -621,10 +420,8 @@
                 
             } catch (error) {
                 console.error('Failed to create WebSocket:', error);
-                if (connectionAttempts < maxReconnectAttempts) {
-                    connectionAttempts++;
-                    setTimeout(connectWebSocket, 3000);
-                }
+                connectionAttempts++;
+                setTimeout(connectWebSocket, Math.min(10000, 1000 * connectionAttempts));
             }
         }
         
@@ -661,8 +458,8 @@
                 updateElement('vbusPower', data.vbusPower, 'W', 1);
                 
                 updateElement('vsysVoltage', data.vsysVoltage, 'V', 1);
-                updateElement('vsysCurrent', data.vsysCurrent, 'A', 2);
-                updateElement('vsysPower', data.vsysPower, 'W', 1);
+                updateElement('vsysCurrent', data.vsysCurrent, 'A', 2, '≈');
+                updateElement('vsysPower', data.vsysPower, 'W', 1, '≈');
                 
                 updateElement('vbatVoltage', data.vbatTrueVoltage, 'V', 1);
                 updateElement('vbatCurrent', data.vbatCurrent, 'A', 2);
@@ -674,7 +471,19 @@
                 updateElement('batteryPower', data.vbatPower, 'W', 1);
                 updateElement('actualSOC', data.actualSOC, '%', 1);
                 updateElement('usableSOC', data.usableSOC, '%', 1);
-                updateElement('batteryTemperature', data.batteryTemperature, '°C', 1);
+                if (data.ntcBypass) {
+                    document.getElementById('batteryTemperature').textContent = 'Bypassed (JP2)';
+                } else if (data.batteryTemperature === null) {
+                    document.getElementById('batteryTemperature').textContent = 'No NTC';
+                } else {
+                    updateElement('batteryTemperature', data.batteryTemperature, '°C', 1);
+                }
+                if (data.device) {
+                    const online = document.getElementById('chargerOnline');
+                    online.textContent = data.device.chargerOnline ? 'OK' : 'Not responding';
+                    online.style.color = data.device.chargerOnline ? '' : '#c62828';
+                    document.getElementById('powerSaveState').textContent = data.device.powerSave + (data.device.cutoffPending ? ' (cut-off pending)' : '');
+                }
                 document.getElementById('chargeState').textContent = data.chargeState || 'Unknown';
                 document.getElementById('batteryStatus').textContent = data.batteryConnected ? 'Yes' : 'No';
                 
@@ -711,10 +520,12 @@
             }
         }
         
-        function updateElement(id, value, unit, decimals) {
+        function updateElement(id, value, unit, decimals, prefix) {
             const element = document.getElementById(id);
             if (element && value !== undefined && value !== null) {
-                element.textContent = parseFloat(value).toFixed(decimals) + unit;
+                let v = parseFloat(value);
+                if (unit === 'Wh' && Math.abs(v) >= 1000) { v = v / 1000; unit = 'kWh'; }
+                element.textContent = (prefix || '') + v.toFixed(decimals) + unit;
             }
         }
         
