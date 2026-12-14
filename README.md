@@ -49,7 +49,12 @@ The charger is enabled in hardware so it can run unattended. Connect the battery
 
 The reasons for this order, and what to avoid, are in [docs/HARDWARE.md](./docs/HARDWARE.md#connection-and-disconnection-order).
 
-![Connections](./images/modbee-mppt-c3-ti-connections.webp)
+![MPPT charger pinout: terminals, headers and solder jumpers](./images/modbee-mppt-c3-pinout.webp)
+
+![MPPT charger typical wiring](./images/modbee-mppt-c3-wiring.webp)
+
+Vector versions: [pinout](./images/modbee-mppt-c3-pinout.svg),
+[typical wiring](./images/modbee-mppt-c3-wiring.svg).
 
 ## Web interface
 

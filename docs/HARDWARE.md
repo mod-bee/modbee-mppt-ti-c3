@@ -2,13 +2,19 @@
 
 Hardware reference for the ModBee MPPT Charger (ESP32-C3 + TI BQ25798). Everything here is taken from the schematics in [`schematics/`](../schematics/) and the board silkscreen. Chip specifications refer to the TI BQ25798 datasheet (SLUSDV2) and the Espressif ESP32-C3 datasheet.
 
-![Connections](../images/modbee-mppt-c3-ti-connections.webp)
+![MPPT charger pinout: terminals, headers and solder jumpers](../images/modbee-mppt-c3-pinout.webp)
+
+The pinout shows every terminal and header and where each solder jumper is on
+the board, with its as-shipped setting. Field wiring is in
+[Typical wiring](#typical-wiring). Vector version:
+[modbee-mppt-c3-pinout.svg](../images/modbee-mppt-c3-pinout.svg).
 
 ## Contents
 
 - [Board ratings](#board-ratings)
 - [Connectors](#connectors)
 - [Connection and disconnection order](#connection-and-disconnection-order)
+- [Typical wiring](#typical-wiring)
 - [Block diagram](#block-diagram)
 - [BQ25798 charger](#bq25798-charger)
 - [Inputs and protection](#inputs-and-protection)
@@ -86,6 +92,21 @@ The order below makes sure the firmware has applied the saved settings before an
 - **Connecting PV or POWER with no battery, then adding the battery.** The BAT terminal is already live and regulating toward the charger's current target voltage. If the firmware has not applied the saved settings (no battery settings yet, failed boot, corrupt filesystem), that target is the 4S PROG default.
 - **Removing the battery while an input is connected.** The board drops to input-only operation, which is unstable on solar.
 - **Hot-plugging a 4S pack on long leads without the BAT TVS.** TI recommends a TVS for this case; it is fitted from rev 0.02 (D7).
+
+## Typical wiring
+
+![MPPT charger typical wiring](../images/modbee-mppt-c3-wiring.webp)
+
+1. Power: PV panel, DC supply, battery and load, numbered in connection order,
+   with the on-board power path.
+2. Ratings and rules printed on the board.
+3. Battery temperature: as shipped (JP2 bridged, no NTC) and with a 10 kΩ NTC
+   (JP2 cut).
+4. RS485: the charger at one end of a bus (JP1 bridged; it ships open).
+5. Grove: the board powering a sensor (JP3 bridged) or the bus powered
+   elsewhere (as shipped).
+
+Vector version: [modbee-mppt-c3-wiring.svg](../images/modbee-mppt-c3-wiring.svg).
 
 ## Block diagram
 
